@@ -585,17 +585,22 @@ export class DatabaseStorage implements IStorage {
     return expanded;
   }
 
-  async markServiceInvoiced(id: number, invoicedById: string, occurrenceDate?: string): Promise<Service> {
+  async markServiceInvoiced(id: number, invoicedById: string, occurrenceDate?: string, invoiceNumber?: string): Promise<Service> {
     if (occurrenceDate) {
       const [existing] = await db.select().from(services).where(eq(services.id, id));
       const currentInvoicedDates = (existing?.invoicedDates as string[] | null) || [];
       const updatedInvoicedDates = currentInvoicedDates.includes(occurrenceDate)
         ? currentInvoicedDates
         : [...currentInvoicedDates, occurrenceDate];
+      const currentInvoiceNumbersByDate = (existing?.invoiceNumbersByDate as Record<string, string> | null) || {};
+      const updatedInvoiceNumbersByDate = invoiceNumber
+        ? { ...currentInvoiceNumbersByDate, [occurrenceDate]: invoiceNumber }
+        : currentInvoiceNumbersByDate;
       const [updated] = await db
         .update(services)
         .set({
           invoicedDates: updatedInvoicedDates,
+          invoiceNumbersByDate: updatedInvoiceNumbersByDate,
           lastInvoiceSync: new Date(),
         })
         .where(eq(services.id, id))
@@ -608,6 +613,7 @@ export class DatabaseStorage implements IStorage {
         invoicedStatus: 'invoiced',
         invoicedBy: invoicedById,
         lastInvoiceSync: new Date(),
+        ...(invoiceNumber ? { invoiceNumber } : {}),
       })
       .where(eq(services.id, id))
       .returning();

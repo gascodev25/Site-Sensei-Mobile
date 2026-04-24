@@ -7,9 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { CheckCircle, FileText, Clock, Receipt, Search, MapPin, Calendar, User, Repeat, Wrench, Package, ClipboardCheck } from "lucide-react";
 import FieldReportPanel from "@/components/FieldReportPanel";
 import {
@@ -49,6 +50,9 @@ export default function Invoicing() {
   const [selectedServiceRow, setSelectedServiceRow] = useState<CompletedService | null>(null);
   const [dateView, setDateView] = useState<"month" | "week" | "day">("month");
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [invoiceDialogOpen, setInvoiceDialogOpen] = useState(false);
+  const [pendingInvoiceAction, setPendingInvoiceAction] = useState<{ serviceId: number; occurrenceDate?: string } | null>(null);
+  const [invoiceNumberInput, setInvoiceNumberInput] = useState("");
   const { toast } = useToast();
 
   const { data: teams = [] } = useQuery<Team[]>({
@@ -161,8 +165,11 @@ export default function Invoicing() {
   });
 
   const markInvoicedMutation = useMutation({
-    mutationFn: async ({ serviceId, occurrenceDate }: { serviceId: number; occurrenceDate?: string }) => {
-      return await apiRequest("PATCH", `/api/services/${serviceId}/mark-invoiced`, occurrenceDate ? { occurrenceDate } : undefined);
+    mutationFn: async ({ serviceId, occurrenceDate, invoiceNumber }: { serviceId: number; occurrenceDate?: string; invoiceNumber?: string }) => {
+      const body: Record<string, string> = {};
+      if (occurrenceDate) body.occurrenceDate = occurrenceDate;
+      if (invoiceNumber) body.invoiceNumber = invoiceNumber;
+      return await apiRequest("PATCH", `/api/services/${serviceId}/mark-invoiced`, Object.keys(body).length ? body : undefined);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/services/completed"] });
@@ -172,6 +179,23 @@ export default function Invoicing() {
       toast({ title: "Error", description: error.message || "Failed to mark service as invoiced", variant: "destructive" });
     },
   });
+
+  const openInvoiceDialog = (serviceId: number, occurrenceDate?: string) => {
+    setPendingInvoiceAction({ serviceId, occurrenceDate });
+    setInvoiceNumberInput("");
+    setInvoiceDialogOpen(true);
+  };
+
+  const confirmInvoice = () => {
+    if (!pendingInvoiceAction) return;
+    markInvoicedMutation.mutate({
+      serviceId: pendingInvoiceAction.serviceId,
+      occurrenceDate: pendingInvoiceAction.occurrenceDate,
+      invoiceNumber: invoiceNumberInput.trim() || undefined,
+    });
+    setInvoiceDialogOpen(false);
+    setSelectedServiceRow(null);
+  };
 
   // Filter allCompleted by the current period and team for tile counts
   const periodFiltered = allCompleted.filter(service => {
@@ -475,18 +499,26 @@ export default function Invoicing() {
                     </div>
                   )}
                 </div>
+                {selectedServiceRow?.invoicedStatus === "invoiced" && (
+                  (() => {
+                    const invNum = selectedServiceRow.occurrenceDate
+                      ? (serviceDetail?.invoiceNumbersByDate as Record<string, string> | null)?.[selectedServiceRow.occurrenceDate]
+                      : serviceDetail?.invoiceNumber;
+                    return invNum ? (
+                      <div className="border-t pt-3 mt-2 flex items-center gap-2">
+                        <Receipt className="h-4 w-4 text-green-600 shrink-0" />
+                        <span className="text-sm font-medium text-muted-foreground">Invoice #:</span>
+                        <span className="text-sm font-semibold">{invNum}</span>
+                      </div>
+                    ) : null;
+                  })()
+                )}
                 {selectedServiceRow?.invoicedStatus !== "invoiced" && (
                   <div className="border-t pt-4 mt-2">
                     <Button
                       size="sm"
                       disabled={markInvoicedMutation.isPending}
-                      onClick={() => {
-                        markInvoicedMutation.mutate({
-                          serviceId: selectedServiceRow!.id,
-                          occurrenceDate: selectedServiceRow!.occurrenceDate,
-                        });
-                        setSelectedServiceRow(null);
-                      }}
+                      onClick={() => openInvoiceDialog(selectedServiceRow!.id, selectedServiceRow!.occurrenceDate)}
                     >
                       <CheckCircle className="h-4 w-4 mr-2" />
                       Mark as Invoiced
@@ -502,6 +534,40 @@ export default function Invoicing() {
                 />
               </div>
             ) : null}
+          </DialogContent>
+        </Dialog>
+
+        {/* Invoice Number Dialog */}
+        <Dialog open={invoiceDialogOpen} onOpenChange={(open) => { if (!open) setInvoiceDialogOpen(false); }}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Enter Invoice Number</DialogTitle>
+            </DialogHeader>
+            <div className="py-2 space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Please enter the invoice number to log against this service.
+              </p>
+              <div className="space-y-1.5">
+                <Label htmlFor="invoice-number-input">Invoice Number</Label>
+                <Input
+                  id="invoice-number-input"
+                  placeholder="e.g. INV-00123"
+                  value={invoiceNumberInput}
+                  onChange={(e) => setInvoiceNumberInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") confirmInvoice(); }}
+                  autoFocus
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setInvoiceDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={confirmInvoice} disabled={markInvoicedMutation.isPending}>
+                <CheckCircle className="h-4 w-4 mr-2" />
+                Confirm
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -549,6 +615,7 @@ export default function Invoicing() {
                     <TableHead>Scheduled Date</TableHead>
                     <TableHead>Completion Date</TableHead>
                     <TableHead>Invoice Status</TableHead>
+                    <TableHead>Invoice #</TableHead>
                     <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -562,6 +629,10 @@ export default function Invoicing() {
                     const hasReport = completionDateKey
                       ? reportFlagMap.has(`${service.id}:${completionDateKey}`)
                       : false;
+
+                    const displayInvoiceNumber = service.occurrenceDate
+                      ? (service.invoiceNumbersByDate as Record<string, string> | null | undefined)?.[service.occurrenceDate]
+                      : service.invoiceNumber;
 
                     return (
                       <TableRow
@@ -578,6 +649,11 @@ export default function Invoicing() {
                             : formatDate(service.completedAt)}
                         </TableCell>
                         <TableCell>{getInvoicedBadge(service.invoicedStatus)}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {displayInvoiceNumber ? (
+                            <span className="font-medium text-foreground">{displayInvoiceNumber}</span>
+                          ) : "—"}
+                        </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-2">
                             {hasReport && (
@@ -593,10 +669,7 @@ export default function Invoicing() {
                                 disabled={markInvoicedMutation.isPending}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  markInvoicedMutation.mutate({
-                                    serviceId: service.id,
-                                    occurrenceDate: service.occurrenceDate,
-                                  });
+                                  openInvoiceDialog(service.id, service.occurrenceDate);
                                 }}
                                 data-testid={`button-mark-invoiced-${rowKey(service)}`}
                               >

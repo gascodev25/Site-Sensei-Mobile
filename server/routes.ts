@@ -897,6 +897,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const occurrenceDate = req.body?.occurrenceDate as string | undefined;
+      const invoiceNumber = req.body?.invoiceNumber as string | undefined;
 
       const service = await storage.getService(id);
       if (!service) {
@@ -921,14 +922,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Only completed services can be invoiced" });
       }
 
-      const updated = await storage.markServiceInvoiced(id, user.id, occurrenceDate);
+      const updated = await storage.markServiceInvoiced(id, user.id, occurrenceDate, invoiceNumber);
 
       await storage.createAuditLog({
         userId: user.id,
         action: 'mark_invoiced',
         entityType: 'service',
         entityId: id,
-        metadata: { invoicedBy: user.id },
+        metadata: { invoicedBy: user.id, invoiceNumber },
       });
 
       res.json(updated);

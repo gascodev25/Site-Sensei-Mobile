@@ -159,6 +159,8 @@ export const services = pgTable("services", {
   clientSignatureUrl: varchar("client_signature_url", { length: 500 }),
   signedBy: varchar("signed_by", { length: 100 }),
   locationVerified: boolean("location_verified").default(false),
+  invoiceNumber: varchar("invoice_number", { length: 100 }),
+  invoiceNumbersByDate: jsonb("invoice_numbers_by_date").$type<Record<string, string>>().default({}),
 });
 
 // Service-Stock Assignment
