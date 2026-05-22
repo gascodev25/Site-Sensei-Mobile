@@ -470,7 +470,7 @@ export class DatabaseStorage implements IStorage {
     return await db
       .select()
       .from(services)
-      .where(eq(services.parentServiceId, parentServiceId))
+      .where(and(eq(services.parentServiceId, parentServiceId), eq(services.isFollowUp, true)))
       .orderBy(asc(services.installationDate));
   }
 

@@ -1072,6 +1072,10 @@ export default function Services() {
                 onDelete={() => handleDelete(editingService)}
                 onComplete={() => handleServiceComplete(editingService)}
                 onCreateFollowUp={handleCreateFollowUp}
+                onOpenService={(s) => {
+                  setEditingService(null);
+                  setTimeout(() => setEditingService(s as ServiceWithDetails), 50);
+                }}
               />
             )}
           </DialogContent>

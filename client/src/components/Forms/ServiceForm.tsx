@@ -27,6 +27,7 @@ interface ServiceFormProps {
   onDelete?: () => void;
   onComplete?: () => void;
   onCreateFollowUp?: (service: Service, consumables: { id: number; name: string; stockCode: string; quantity: number }[]) => void;
+  onOpenService?: (service: Service) => void;
 }
 
 const serviceTypes = [
@@ -57,7 +58,7 @@ const recurrenceIntervals = [
   { value: "once", label: "Once-off" },
 ];
 
-export default function ServiceForm({ service, initialDate, onSuccess, onCancel, onDelete, onComplete, onCreateFollowUp }: ServiceFormProps) {
+export default function ServiceForm({ service, initialDate, onSuccess, onCancel, onDelete, onComplete, onCreateFollowUp, onOpenService }: ServiceFormProps) {
   const { toast } = useToast();
   const isEditing = !!service;
 
@@ -454,22 +455,63 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
     onCreateFollowUp(service, consumables);
   };
 
+  const parentFollowUpService = (service as any)?.isFollowUp && (service as any)?.parentServiceId
+    ? allServices.find((s) => s.id === (service as any).parentServiceId) ?? null
+    : null;
+
   return (
     <div>
     {/* Follow-up indicator banners */}
     {isEditing && (service as any).isFollowUp && (
-      <div className="mb-4 flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 dark:border-purple-800 dark:bg-purple-950/30 px-3 py-2">
-        <ArrowRightCircle className="h-4 w-4 text-purple-600 shrink-0" />
-        <span className="text-sm text-purple-800 dark:text-purple-300 font-medium">This is a follow-up visit</span>
+      <div className="mb-4 rounded-lg border border-purple-200 bg-purple-50 dark:border-purple-800 dark:bg-purple-950/30 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <ArrowRightCircle className="h-4 w-4 text-purple-600 shrink-0" />
+          <span className="text-sm text-purple-800 dark:text-purple-300 font-medium">
+            This is a follow-up visit
+            {parentFollowUpService && ` for ${(parentFollowUpService as any).client?.name || 'original service'}`}
+          </span>
+          {parentFollowUpService && onOpenService && (
+            <button
+              type="button"
+              onClick={() => onOpenService(parentFollowUpService)}
+              className="ml-auto text-xs text-purple-700 dark:text-purple-300 underline hover:text-purple-900 dark:hover:text-purple-100 shrink-0"
+            >
+              View original service →
+            </button>
+          )}
+        </div>
       </div>
     )}
     {isEditing && followUps.length > 0 && (
-      <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 px-3 py-2">
-        <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
-        <span className="text-sm text-amber-800 dark:text-amber-300">
-          {followUps.length === 1 ? "1 follow-up visit scheduled" : `${followUps.length} follow-up visits scheduled`}
-          {followUps.some((f: any) => f.status === 'completed') && " (some completed)"}
-        </span>
+      <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 px-3 py-2">
+        <div className="flex items-center gap-2 mb-1">
+          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+          <span className="text-sm text-amber-800 dark:text-amber-300 font-medium">
+            {followUps.length === 1 ? "1 follow-up visit scheduled" : `${followUps.length} follow-up visits scheduled`}
+          </span>
+        </div>
+        <div className="flex flex-col gap-1 mt-1">
+          {followUps.map((fu: any) => (
+            <div key={fu.id} className="flex items-center justify-between pl-6">
+              <span className="text-xs text-amber-700 dark:text-amber-400">
+                {fu.installationDate ? format(new Date(fu.installationDate), 'dd MMM yyyy') : 'Date TBC'}
+                {' — '}
+                <span className={fu.status === 'completed' ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400'}>
+                  {fu.status === 'completed' ? 'Completed' : fu.status === 'missed' ? 'Missed' : 'Scheduled'}
+                </span>
+              </span>
+              {onOpenService && (
+                <button
+                  type="button"
+                  onClick={() => onOpenService(fu)}
+                  className="text-xs text-amber-700 dark:text-amber-300 underline hover:text-amber-900 dark:hover:text-amber-100"
+                >
+                  Open →
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
     )}
     <Form {...form}>
