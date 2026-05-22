@@ -9,7 +9,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { CalendarIcon, Repeat, Package, Wrench, Search } from "lucide-react";
+import { CalendarIcon, Repeat, Package, Wrench, Search, X, Plus } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
@@ -115,17 +115,6 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
   const [showScopeDialog, setShowScopeDialog] = useState(false);
   const [pendingSubmitData, setPendingSubmitData] = useState<InsertService | null>(null);
 
-  const filteredEquipment = equipment.filter((item) =>
-    equipmentSearch === "" ||
-    item.name.toLowerCase().includes(equipmentSearch.toLowerCase()) ||
-    item.stockCode?.toLowerCase().includes(equipmentSearch.toLowerCase())
-  );
-
-  const filteredConsumables = consumables.filter((item) =>
-    consumableSearch === "" ||
-    item.name.toLowerCase().includes(consumableSearch.toLowerCase()) ||
-    item.stockCode?.toLowerCase().includes(consumableSearch.toLowerCase())
-  );
 
   // Update form with loaded equipment and consumables when editing
   useEffect(() => {
@@ -737,79 +726,124 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
             <Wrench className="h-5 w-5 text-muted-foreground" />
             <h3 className="text-lg font-medium">Required Equipment</h3>
           </div>
-          <p className="text-sm text-muted-foreground">Select equipment needed for this service</p>
-
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="text"
-              placeholder="Search equipment by name or code..."
-              value={equipmentSearch}
-              onChange={(e) => setEquipmentSearch(e.target.value)}
-              className="pl-10"
-              data-testid="input-equipment-search"
-            />
-          </div>
 
           <FormField
             control={form.control}
             name="equipmentItems"
-            render={({ field }) => (
-              <FormItem>
-                <FormControl>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto">
-                    {filteredEquipment.length === 0 && equipmentSearch && (
-                      <p className="text-sm text-muted-foreground col-span-2 py-4 text-center">No equipment found matching "{equipmentSearch}"</p>
-                    )}
-                    {filteredEquipment.map((item) => {
-                      const isSelected = field.value?.some(eq => eq.id === item.id) || false;
-                      const selectedItem = field.value?.some(eq => eq.id === item.id);
+            render={({ field }) => {
+              const selectedIds = new Set((field.value || []).map(eq => eq.id));
+              const selectedEquipmentFull = equipment.filter(item => selectedIds.has(item.id));
+              const unselectedEquipment = equipment.filter(item => !selectedIds.has(item.id));
+              const filteredUnselected = unselectedEquipment.filter(item =>
+                equipmentSearch === "" ||
+                item.name.toLowerCase().includes(equipmentSearch.toLowerCase()) ||
+                item.stockCode?.toLowerCase().includes(equipmentSearch.toLowerCase())
+              );
 
-                      return (
-                        <div key={item.id} className="flex items-center space-x-3 p-3 border rounded-lg">
-                          <Checkbox
-                            checked={isSelected}
-                            onCheckedChange={(checked) => {
-                              if (checked) {
-                                field.onChange([...(field.value || []), { id: item.id, quantity: 1 }]);
-                              } else {
-                                field.onChange(field.value?.filter(eq => eq.id !== item.id) || []);
-                              }
-                            }}
-                            data-testid={`checkbox-equipment-${item.id}`}
-                          />
-                          <div className="flex-1">
-                            <p className="font-medium">{item.name}</p>
-                            <p className="text-sm text-muted-foreground">{item.stockCode}</p>
+              return (
+                <FormItem>
+                  <FormControl>
+                    <div className="space-y-3">
+                      {/* Selected items panel */}
+                      {selectedEquipmentFull.length > 0 ? (
+                        <div className="rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/30 p-3 space-y-2">
+                          <p className="text-xs font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wide">
+                            Selected ({selectedEquipmentFull.length})
+                          </p>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            {selectedEquipmentFull.map((item) => {
+                              const selEntry = field.value?.find(eq => eq.id === item.id);
+                              return (
+                                <div key={item.id} className="flex items-center space-x-2 bg-white dark:bg-gray-900 rounded-md px-3 py-2 border border-blue-100 dark:border-blue-900">
+                                  <div className="flex-1 min-w-0">
+                                    <p className="font-medium text-sm truncate">{item.name}</p>
+                                    <p className="text-xs text-muted-foreground">{item.stockCode}</p>
+                                  </div>
+                                  <div className="flex items-center space-x-1 shrink-0">
+                                    <span className="text-xs text-muted-foreground">Qty:</span>
+                                    <Input
+                                      type="number"
+                                      min="1"
+                                      value={selEntry?.quantity || 1}
+                                      onChange={(e) => {
+                                        const newQty = parseInt(e.target.value) || 1;
+                                        field.onChange(
+                                          field.value?.map(eq =>
+                                            eq.id === item.id ? { ...eq, quantity: newQty } : eq
+                                          ) || []
+                                        );
+                                      }}
+                                      className="w-16 h-7 text-sm"
+                                      data-testid={`input-equipment-quantity-${item.id}`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => field.onChange(field.value?.filter(eq => eq.id !== item.id) || [])}
+                                      className="ml-1 text-muted-foreground hover:text-destructive transition-colors"
+                                      data-testid={`remove-equipment-${item.id}`}
+                                    >
+                                      <X className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
-                          {isSelected && (
-                            <div className="flex items-center space-x-2">
-                              <span className="text-sm">Qty:</span>
-                              <Input
-                                type="number"
-                                min="1"
-                                value={field.value?.find(eq => eq.id === item.id)?.quantity || 1}
-                                onChange={(e) => {
-                                  const newQty = parseInt(e.target.value) || 1;
-                                  field.onChange(
-                                    field.value?.map(eq => 
-                                      eq.id === item.id ? { ...eq, quantity: newQty } : eq
-                                    ) || []
-                                  );
-                                }}
-                                className="w-20"
-                                data-testid={`input-equipment-quantity-${item.id}`}
-                              />
-                            </div>
-                          )}
                         </div>
-                      );
-                    })}
-                  </div>
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+                      ) : (
+                        <p className="text-sm text-muted-foreground italic">No equipment selected</p>
+                      )}
+
+                      {/* Add more items */}
+                      <div className="space-y-2">
+                        <div className="flex items-center space-x-2">
+                          <Plus className="h-4 w-4 text-muted-foreground" />
+                          <p className="text-sm font-medium text-muted-foreground">Add equipment</p>
+                        </div>
+                        <div className="relative">
+                          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            type="text"
+                            placeholder="Search equipment by name or code..."
+                            value={equipmentSearch}
+                            onChange={(e) => setEquipmentSearch(e.target.value)}
+                            className="pl-10"
+                            data-testid="input-equipment-search"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                          {filteredUnselected.length === 0 && equipmentSearch && (
+                            <p className="text-sm text-muted-foreground col-span-2 py-3 text-center">No equipment found matching "{equipmentSearch}"</p>
+                          )}
+                          {filteredUnselected.length === 0 && !equipmentSearch && (
+                            <p className="text-sm text-muted-foreground col-span-2 py-3 text-center">All equipment has been selected</p>
+                          )}
+                          {filteredUnselected.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center space-x-3 p-2 border rounded-lg hover:bg-muted/50 cursor-pointer"
+                              onClick={() => field.onChange([...(field.value || []), { id: item.id, quantity: 1 }])}
+                              data-testid={`add-equipment-${item.id}`}
+                            >
+                              <Checkbox
+                                checked={false}
+                                onCheckedChange={() => field.onChange([...(field.value || []), { id: item.id, quantity: 1 }])}
+                                data-testid={`checkbox-equipment-${item.id}`}
+                              />
+                              <div className="flex-1 min-w-0">
+                                <p className="font-medium text-sm truncate">{item.name}</p>
+                                <p className="text-xs text-muted-foreground">{item.stockCode}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              );
+            }}
           />
         </div>
 
@@ -819,79 +853,124 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
             <Package className="h-5 w-5 text-muted-foreground" />
             <h3 className="text-lg font-medium">Required Consumables</h3>
           </div>
-          <p className="text-sm text-muted-foreground">Select consumables needed for this service</p>
-
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="text"
-              placeholder="Search consumables by name or code..."
-              value={consumableSearch}
-              onChange={(e) => setConsumableSearch(e.target.value)}
-              className="pl-10"
-              data-testid="input-consumable-search"
-            />
-          </div>
 
           <FormField
             control={form.control}
             name="consumableItems"
-            render={({ field }) => (
-              <FormItem>
-                <FormControl>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto">
-                    {filteredConsumables.length === 0 && consumableSearch && (
-                      <p className="text-sm text-muted-foreground col-span-2 py-4 text-center">No consumables found matching "{consumableSearch}"</p>
-                    )}
-                    {filteredConsumables.map((item) => {
-                      const isSelected = field.value?.some(con => con.id === item.id) || false;
-                      const selectedItem = field.value?.some(con => con.id === item.id);
+            render={({ field }) => {
+              const selectedIds = new Set((field.value || []).map(con => con.id));
+              const selectedConsumablesFull = consumables.filter(item => selectedIds.has(item.id));
+              const unselectedConsumables = consumables.filter(item => !selectedIds.has(item.id));
+              const filteredUnselected = unselectedConsumables.filter(item =>
+                consumableSearch === "" ||
+                item.name.toLowerCase().includes(consumableSearch.toLowerCase()) ||
+                item.stockCode?.toLowerCase().includes(consumableSearch.toLowerCase())
+              );
 
-                      return (
-                        <div key={item.id} className="flex items-center space-x-3 p-3 border rounded-lg">
-                          <Checkbox
-                            checked={isSelected}
-                            onCheckedChange={(checked) => {
-                              if (checked) {
-                                field.onChange([...(field.value || []), { id: item.id, quantity: 1 }]);
-                              } else {
-                                field.onChange(field.value?.filter(con => con.id !== item.id) || []);
-                              }
-                            }}
-                            data-testid={`checkbox-consumable-${item.id}`}
-                          />
-                          <div className="flex-1">
-                            <p className="font-medium">{item.name}</p>
-                            <p className="text-sm text-muted-foreground">{item.stockCode}</p>
+              return (
+                <FormItem>
+                  <FormControl>
+                    <div className="space-y-3">
+                      {/* Selected items panel */}
+                      {selectedConsumablesFull.length > 0 ? (
+                        <div className="rounded-lg border border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-950/30 p-3 space-y-2">
+                          <p className="text-xs font-semibold text-green-700 dark:text-green-400 uppercase tracking-wide">
+                            Selected ({selectedConsumablesFull.length})
+                          </p>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            {selectedConsumablesFull.map((item) => {
+                              const selEntry = field.value?.find(con => con.id === item.id);
+                              return (
+                                <div key={item.id} className="flex items-center space-x-2 bg-white dark:bg-gray-900 rounded-md px-3 py-2 border border-green-100 dark:border-green-900">
+                                  <div className="flex-1 min-w-0">
+                                    <p className="font-medium text-sm truncate">{item.name}</p>
+                                    <p className="text-xs text-muted-foreground">{item.stockCode}</p>
+                                  </div>
+                                  <div className="flex items-center space-x-1 shrink-0">
+                                    <span className="text-xs text-muted-foreground">Qty:</span>
+                                    <Input
+                                      type="number"
+                                      min="1"
+                                      value={selEntry?.quantity || 1}
+                                      onChange={(e) => {
+                                        const newQty = parseInt(e.target.value) || 1;
+                                        field.onChange(
+                                          field.value?.map(con =>
+                                            con.id === item.id ? { ...con, quantity: newQty } : con
+                                          ) || []
+                                        );
+                                      }}
+                                      className="w-16 h-7 text-sm"
+                                      data-testid={`input-consumable-quantity-${item.id}`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => field.onChange(field.value?.filter(con => con.id !== item.id) || [])}
+                                      className="ml-1 text-muted-foreground hover:text-destructive transition-colors"
+                                      data-testid={`remove-consumable-${item.id}`}
+                                    >
+                                      <X className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
-                          {isSelected && (
-                            <div className="flex items-center space-x-2">
-                              <span className="text-sm">Qty:</span>
-                              <Input
-                                type="number"
-                                min="1"
-                                value={field.value?.find(con => con.id === item.id)?.quantity || 1}
-                                onChange={(e) => {
-                                  const newQty = parseInt(e.target.value) || 1;
-                                  field.onChange(
-                                    field.value?.map(con => 
-                                      con.id === item.id ? { ...con, quantity: newQty } : con
-                                    ) || []
-                                  );
-                                }}
-                                className="w-20"
-                                data-testid={`input-consumable-quantity-${item.id}`}
-                              />
-                            </div>
-                          )}
                         </div>
-                      );
-                    })}
-                  </div>
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+                      ) : (
+                        <p className="text-sm text-muted-foreground italic">No consumables selected</p>
+                      )}
+
+                      {/* Add more items */}
+                      <div className="space-y-2">
+                        <div className="flex items-center space-x-2">
+                          <Plus className="h-4 w-4 text-muted-foreground" />
+                          <p className="text-sm font-medium text-muted-foreground">Add consumables</p>
+                        </div>
+                        <div className="relative">
+                          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            type="text"
+                            placeholder="Search consumables by name or code..."
+                            value={consumableSearch}
+                            onChange={(e) => setConsumableSearch(e.target.value)}
+                            className="pl-10"
+                            data-testid="input-consumable-search"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                          {filteredUnselected.length === 0 && consumableSearch && (
+                            <p className="text-sm text-muted-foreground col-span-2 py-3 text-center">No consumables found matching "{consumableSearch}"</p>
+                          )}
+                          {filteredUnselected.length === 0 && !consumableSearch && (
+                            <p className="text-sm text-muted-foreground col-span-2 py-3 text-center">All consumables have been selected</p>
+                          )}
+                          {filteredUnselected.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center space-x-3 p-2 border rounded-lg hover:bg-muted/50 cursor-pointer"
+                              onClick={() => field.onChange([...(field.value || []), { id: item.id, quantity: 1 }])}
+                              data-testid={`add-consumable-${item.id}`}
+                            >
+                              <Checkbox
+                                checked={false}
+                                onCheckedChange={() => field.onChange([...(field.value || []), { id: item.id, quantity: 1 }])}
+                                data-testid={`checkbox-consumable-${item.id}`}
+                              />
+                              <div className="flex-1 min-w-0">
+                                <p className="font-medium text-sm truncate">{item.name}</p>
+                                <p className="text-xs text-muted-foreground">{item.stockCode}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              );
+            }}
           />
         </div>
 
