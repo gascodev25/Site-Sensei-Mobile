@@ -14,13 +14,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Search, Edit, Trash2, Calendar, Clock, User, MapPin, List, Wrench, Package, Repeat, ChevronDown, CheckCircle, AlertTriangle } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Calendar, Clock, User, MapPin, List, Wrench, Package, Repeat, ChevronDown, CheckCircle, AlertTriangle, ArrowRightCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
-import type { ServiceWithDetails, ServiceTeam } from "@shared/schema";
+import type { ServiceWithDetails, ServiceTeam, Service } from "@shared/schema";
 import ServiceCalendar from "@/components/ServiceCalendar";
 import RecurringServiceMoveDialog from "@/components/Dialogs/RecurringServiceMoveDialog";
 import ServiceCompletionDialog from "@/components/Dialogs/ServiceCompletionDialog";
+import FollowUpServiceDialog from "@/components/Dialogs/FollowUpServiceDialog";
 
 export default function Services() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -54,6 +55,15 @@ export default function Services() {
     open: false,
     service: null,
     completionDate: undefined,
+  });
+  const [followUpDialog, setFollowUpDialog] = useState<{
+    open: boolean;
+    parentService: ServiceWithDetails | null;
+    parentConsumables: { id: number; name: string; stockCode: string; quantity: number }[];
+  }>({
+    open: false,
+    parentService: null,
+    parentConsumables: [],
   });
   const { toast } = useToast();
 
@@ -200,6 +210,15 @@ export default function Services() {
   const handleServiceClick = (service: ServiceWithDetails, clickedDate?: Date) => {
     setEditingService(service);
     setSelectedServiceDate(clickedDate || null); // Store the clicked date
+  };
+
+  const handleCreateFollowUp = (parentService: Service, consumables: { id: number; name: string; stockCode: string; quantity: number }[]) => {
+    setEditingService(null);
+    setFollowUpDialog({
+      open: true,
+      parentService: parentService as ServiceWithDetails,
+      parentConsumables: consumables,
+    });
   };
 
   const handleServiceComplete = (service: ServiceWithDetails, dateOverride?: Date) => {
@@ -846,8 +865,14 @@ export default function Services() {
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
-                          <div className="flex items-center space-x-2 mb-2">
+                          <div className="flex items-center flex-wrap gap-1.5 mb-2">
                             <CardTitle className="text-lg">{service.client?.name || 'Unknown Client'}</CardTitle>
+                            {(service as any).isFollowUp && (
+                              <Badge className="bg-purple-100 border-purple-400 text-purple-800 text-xs shrink-0">
+                                <ArrowRightCircle className="h-3 w-3 mr-1" />
+                                Follow-up
+                              </Badge>
+                            )}
                             {adjustedOccurrences.has(`${service.id}:${format(occurrenceDate, 'yyyy-MM-dd')}`) && (
                               <Badge className="bg-orange-100 border-orange-400 text-orange-800 text-xs shrink-0">
                                 <AlertTriangle className="h-3 w-3 mr-1" />
@@ -1046,6 +1071,33 @@ export default function Services() {
                 }}
                 onDelete={() => handleDelete(editingService)}
                 onComplete={() => handleServiceComplete(editingService)}
+                onCreateFollowUp={handleCreateFollowUp}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Follow-up Visit Dialog */}
+        <Dialog open={followUpDialog.open} onOpenChange={(open) => {
+          if (!open) setFollowUpDialog({ open: false, parentService: null, parentConsumables: [] });
+        }}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ArrowRightCircle className="h-5 w-5 text-purple-600" />
+                Schedule Follow-up Visit
+              </DialogTitle>
+            </DialogHeader>
+            {followUpDialog.parentService && (
+              <FollowUpServiceDialog
+                parentService={followUpDialog.parentService}
+                parentConsumables={followUpDialog.parentConsumables}
+                onSuccess={() => {
+                  setFollowUpDialog({ open: false, parentService: null, parentConsumables: [] });
+                }}
+                onCancel={() => {
+                  setFollowUpDialog({ open: false, parentService: null, parentConsumables: [] });
+                }}
               />
             )}
           </DialogContent>

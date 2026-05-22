@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight, ChevronDown, Calendar, User, Clock, MapPin, Wrench, Package, CheckCircle, AlertTriangle } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronDown, Calendar, User, Clock, MapPin, Wrench, Package, CheckCircle, AlertTriangle, ArrowRightCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, parseISO, addWeeks, subWeeks, startOfWeek, endOfWeek, startOfDay } from "date-fns";
@@ -217,6 +217,12 @@ export default function ServiceCalendar({ services, onServiceClick, onServiceMov
       >
         <div className="flex items-center justify-between gap-1">
           <div className="font-medium truncate flex-1">{service.client?.name || 'Unknown'}</div>
+          {(service as any).isFollowUp && (
+            <Badge className="bg-purple-100 border-purple-400 text-purple-800 text-xs shrink-0 px-1 py-0">
+              <ArrowRightCircle className="h-2.5 w-2.5 mr-0.5" />
+              {size === 'large' ? 'Follow-up' : 'F'}
+            </Badge>
+          )}
           {service.serviceTag && (
             <span
               className={`shrink-0 inline-flex items-center justify-center rounded-full font-bold text-xs w-4 h-4 ${

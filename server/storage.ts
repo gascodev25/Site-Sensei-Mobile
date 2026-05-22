@@ -124,6 +124,9 @@ export interface IStorage {
     monthlyRevenue: number;
   }>;
 
+  // Follow-up visit operations
+  getServiceFollowUps(parentServiceId: number): Promise<Service[]>;
+
   // Service stock assignment methods
   createServiceStockAssignment(assignment: any): Promise<any>;
   getServiceStockAssignments(serviceId: number): Promise<any[]>;
@@ -461,6 +464,14 @@ export class DatabaseStorage implements IStorage {
 
     // Then delete the service
     await db.delete(services).where(eq(services.id, id));
+  }
+
+  async getServiceFollowUps(parentServiceId: number): Promise<Service[]> {
+    return await db
+      .select()
+      .from(services)
+      .where(eq(services.parentServiceId, parentServiceId))
+      .orderBy(asc(services.installationDate));
   }
 
   async searchServices(query: string): Promise<ServiceWithDetails[]> {

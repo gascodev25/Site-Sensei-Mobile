@@ -9,7 +9,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { CalendarIcon, Repeat, Package, Wrench, Search, X, Plus } from "lucide-react";
+import { CalendarIcon, Repeat, Package, Wrench, Search, X, Plus, ArrowRightCircle, AlertCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import FieldReportPanel from "@/components/FieldReportPanel";
 import RecurrenceScopeDialog, { type RecurrenceScope } from "@/components/Dialogs/RecurrenceScopeDialog";
+import { Badge } from "@/components/ui/badge";
 
 interface ServiceFormProps {
   service?: Service;
@@ -25,6 +26,7 @@ interface ServiceFormProps {
   onCancel: () => void;
   onDelete?: () => void;
   onComplete?: () => void;
+  onCreateFollowUp?: (service: Service, consumables: { id: number; name: string; stockCode: string; quantity: number }[]) => void;
 }
 
 const serviceTypes = [
@@ -55,7 +57,7 @@ const recurrenceIntervals = [
   { value: "once", label: "Once-off" },
 ];
 
-export default function ServiceForm({ service, initialDate, onSuccess, onCancel, onDelete, onComplete }: ServiceFormProps) {
+export default function ServiceForm({ service, initialDate, onSuccess, onCancel, onDelete, onComplete, onCreateFollowUp }: ServiceFormProps) {
   const { toast } = useToast();
   const isEditing = !!service;
 
@@ -88,6 +90,17 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
   const parentService = service?.originalServiceId
     ? allServices.find((s) => s.id === service.originalServiceId) ?? null
     : null;
+
+  // Fetch follow-up visits for this service (only when editing)
+  const { data: followUps = [] } = useQuery<Service[]>({
+    queryKey: ["/api/services", service?.id, "followups"],
+    queryFn: async () => {
+      const res = await fetch(`/api/services/${service!.id}/followups`, { credentials: "include" });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: isEditing && !!service?.id && !(service as any).isFollowUp,
+  });
 
   const form = useForm<InsertService>({
     resolver: zodResolver(insertServiceSchema),
@@ -430,8 +443,35 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
     }
   };
 
+  const handleCreateFollowUp = () => {
+    if (!service || !onCreateFollowUp) return;
+    const consumables = (serviceWithStock?.consumableItems || []).map((item: any) => ({
+      id: item.id,
+      name: item.name || "",
+      stockCode: item.stockCode || "",
+      quantity: item.quantity || 1,
+    }));
+    onCreateFollowUp(service, consumables);
+  };
+
   return (
     <div>
+    {/* Follow-up indicator banners */}
+    {isEditing && (service as any).isFollowUp && (
+      <div className="mb-4 flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 dark:border-purple-800 dark:bg-purple-950/30 px-3 py-2">
+        <ArrowRightCircle className="h-4 w-4 text-purple-600 shrink-0" />
+        <span className="text-sm text-purple-800 dark:text-purple-300 font-medium">This is a follow-up visit</span>
+      </div>
+    )}
+    {isEditing && followUps.length > 0 && (
+      <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 px-3 py-2">
+        <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+        <span className="text-sm text-amber-800 dark:text-amber-300">
+          {followUps.length === 1 ? "1 follow-up visit scheduled" : `${followUps.length} follow-up visits scheduled`}
+          {followUps.some((f: any) => f.status === 'completed') && " (some completed)"}
+        </span>
+      </div>
+    )}
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -974,7 +1014,22 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
           />
         </div>
 
-        <div className="flex justify-end space-x-4">
+        <div className="flex justify-between items-center">
+          {isEditing && onCreateFollowUp && !(service as any).isFollowUp && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleCreateFollowUp}
+              disabled={createServiceMutation.isPending || overrideOccurrenceMutation.isPending || splitServiceMutation.isPending || directUpdateMutation.isPending}
+              className="border-purple-300 text-purple-700 hover:bg-purple-50"
+              data-testid="button-create-followup"
+            >
+              <ArrowRightCircle className="h-4 w-4 mr-2" />
+              Create Follow-up Visit
+            </Button>
+          )}
+          {(!isEditing || !onCreateFollowUp || (service as any).isFollowUp) && <div />}
+          <div className="flex space-x-4">
           <Button
             type="button"
             variant="outline"
@@ -1013,6 +1068,7 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
           >
             {(createServiceMutation.isPending || overrideOccurrenceMutation.isPending || splitServiceMutation.isPending || directUpdateMutation.isPending || deleteOverrideMutation.isPending) ? "Saving..." : isEditing ? "Update" : "Create"}
           </Button>
+          </div>
         </div>
       </form>
     </Form>

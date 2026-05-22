@@ -161,6 +161,8 @@ export const services = pgTable("services", {
   locationVerified: boolean("location_verified").default(false),
   invoiceNumber: varchar("invoice_number", { length: 100 }),
   invoiceNumbersByDate: jsonb("invoice_numbers_by_date").$type<Record<string, string>>().default({}),
+  parentServiceId: integer("parent_service_id").references((): any => services.id), // For follow-up visits
+  isFollowUp: boolean("is_follow_up").default(false),
 });
 
 // Service-Stock Assignment

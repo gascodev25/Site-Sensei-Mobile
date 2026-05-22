@@ -884,6 +884,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/services/:id/followups', isAuthenticated, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const followUps = await storage.getServiceFollowUps(id);
+      res.json(followUps);
+    } catch (error) {
+      console.error("Error fetching follow-up services:", error);
+      res.status(500).json({ message: "Failed to fetch follow-up services" });
+    }
+  });
+
   app.patch('/api/services/:id/mark-invoiced', isAuthenticated, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
