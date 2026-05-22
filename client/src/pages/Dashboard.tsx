@@ -12,7 +12,8 @@ import InvoicingStatus from "@/components/Dashboard/InvoicingStatus";
 import ContractAlerts from "@/components/Dashboard/ContractAlerts";
 import ServiceForm from "@/components/Forms/ServiceForm";
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Calendar, Package, AlertCircle, CheckCircle, File, ExternalLink } from "lucide-react";
+import { useLocation } from "wouter";
+import { Plus, Download, Calendar, Package, AlertCircle, CheckCircle, File, ExternalLink, ArrowRightCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +25,7 @@ export default function Dashboard() {
   const [selectedService, setSelectedService] = useState<any>(null);
   const { toast } = useToast();
   const { isAuthenticated, isLoading } = useAuth();
+  const [, navigate] = useLocation();
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -140,7 +142,7 @@ export default function Dashboard() {
         </div>
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
           <KPICard
             title="Services Today"
             value={metrics?.servicesToday || 0}
@@ -159,6 +161,16 @@ export default function Dashboard() {
             label="Requires attention"
             onClick={() => setActiveModal("missed-services")}
             data-testid="kpi-missed-services"
+          />
+          
+          <KPICard
+            title="Pending Follow-Ups"
+            value={metrics?.pendingFollowUps || 0}
+            icon={ArrowRightCircle}
+            status="warning"
+            label="Services needing return visit"
+            onClick={() => navigate("/services?followup=true")}
+            data-testid="kpi-pending-followups"
           />
           
           <KPICard

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfDay, endOfDay, subMonths, addMonths, subWeeks, addWeeks, subDays, addDays, format, isWithinInterval, parseISO } from "date-fns";
 import { generateOccurrences } from "@shared/recurrence";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -27,6 +27,10 @@ export default function Services() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTeamId, setSelectedTeamId] = useState<string>("all");
   const [selectedTag, setSelectedTag] = useState<string>("all");
+  const [showFollowUpOnly, setShowFollowUpOnly] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("followup") === "true";
+  });
   const [activeTab, setActiveTab] = useState("list");
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [listDateView, setListDateView] = useState<'month' | 'week' | 'day'>('month');
@@ -125,6 +129,10 @@ export default function Services() {
     fieldReportFlags
       .filter(f => f.needsFollowUp)
       .map(f => [`${f.serviceId}:${f.completionDate}`, true])
+  );
+
+  const servicesWithPendingFollowUps = new Set<number>(
+    followUpCountsRaw.filter(r => r.count > 0).map(r => r.parentServiceId)
   );
 
   const deleteServiceMutation = useMutation({
@@ -419,7 +427,9 @@ export default function Services() {
       }
     }
 
-    return matchesSearch && matchesTeam && matchesTag && matchesDateRange;
+    const matchesFollowUp = !showFollowUpOnly || servicesWithPendingFollowUps.has(service.id);
+
+    return matchesSearch && matchesTeam && matchesTag && matchesDateRange && matchesFollowUp;
   });
 
   // Expand filtered services into individual occurrence rows (matches calendar view)
@@ -652,6 +662,28 @@ export default function Services() {
 
           {/* List View Tab Content */}
           <TabsContent value="list" className="space-y-8">
+            {/* Follow-up filter banner */}
+            {showFollowUpOnly && (
+              <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+                <div className="flex items-center gap-2 text-amber-800">
+                  <ArrowRightCircle className="h-4 w-4" />
+                  <span className="text-sm font-medium">Showing only services with pending follow-ups ({servicesWithPendingFollowUps.size})</span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-amber-700 hover:text-amber-900 hover:bg-amber-100 h-7 px-2"
+                  onClick={() => {
+                    setShowFollowUpOnly(false);
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete("followup");
+                    window.history.replaceState({}, "", url.toString());
+                  }}
+                >
+                  Clear filter
+                </Button>
+              </div>
+            )}
             {/* Date Navigation */}
             <div className="flex items-center gap-3">
               <Button variant="outline" size="icon" onClick={navigateListPrevious} className="h-8 w-8">

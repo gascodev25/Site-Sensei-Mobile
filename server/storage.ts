@@ -122,6 +122,7 @@ export interface IStorage {
     activeContracts: number;
     completionRate: number;
     monthlyRevenue: number;
+    pendingFollowUps: number;
   }>;
 
   // Follow-up visit operations
@@ -1001,6 +1002,7 @@ export class DatabaseStorage implements IStorage {
       activeContractsResult,
       completedThisMonthResult,
       totalThisMonthResult,
+      pendingFollowUpsResult,
     ] = await Promise.all([
       db.select({ count: sql<number>`count(*)` }).from(services)
         .where(and(
@@ -1019,12 +1021,20 @@ export class DatabaseStorage implements IStorage {
           gte(services.completedAt, startOfMonth)
         )),
       db.select({ count: sql<number>`count(*)` }).from(services)
-        .where(gte(services.installationDate, startOfMonth))
+        .where(gte(services.installationDate, startOfMonth)),
+      db.select({ count: sql<number>`count(distinct ${services.parentServiceId})` }).from(services)
+        .where(and(
+          eq(services.isFollowUp, true),
+          ne(services.status, "completed"),
+          isNotNull(services.parentServiceId)
+        )),
     ]);
 
     const completionRate = totalThisMonthResult[0].count > 0
       ? Math.round((completedThisMonthResult[0].count / totalThisMonthResult[0].count) * 100)
       : 0;
+
+    const pendingFollowUps = pendingFollowUpsResult[0].count;
 
     return {
       servicesToday: servicesTodayResult[0].count,
@@ -1035,6 +1045,7 @@ export class DatabaseStorage implements IStorage {
       activeContracts: activeContractsResult[0].count,
       completionRate,
       monthlyRevenue: 24760, // TODO: Calculate from completed services
+      pendingFollowUps,
     };
   }
 
