@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import FieldReportPanel from "@/components/FieldReportPanel";
 import RecurrenceScopeDialog, { type RecurrenceScope } from "@/components/Dialogs/RecurrenceScopeDialog";
 import { Badge } from "@/components/ui/badge";
+import type { ServiceWithDetails } from "@shared/schema";
 
 interface ServiceFormProps {
   service?: Service;
@@ -93,7 +94,7 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
     : null;
 
   // Fetch follow-up visits for this service (only when editing)
-  const { data: followUps = [] } = useQuery<Service[]>({
+  const { data: followUps = [] } = useQuery<ServiceWithDetails[]>({
     queryKey: ["/api/services", service?.id, "followups"],
     queryFn: async () => {
       const res = await fetch(`/api/services/${service!.id}/followups`, { credentials: "include" });
@@ -464,19 +465,40 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
     {/* Follow-up indicator banners */}
     {isEditing && (service as any).isFollowUp && (
       <div className="mb-4 rounded-lg border border-purple-200 bg-purple-50 dark:border-purple-800 dark:bg-purple-950/30 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <ArrowRightCircle className="h-4 w-4 text-purple-600 shrink-0" />
-          <span className="text-sm text-purple-800 dark:text-purple-300 font-medium">
-            This is a follow-up visit
-            {parentFollowUpService && ` for ${(parentFollowUpService as any).client?.name || 'original service'}`}
-          </span>
+        <div className="flex items-start gap-2">
+          <ArrowRightCircle className="h-4 w-4 text-purple-600 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <span className="text-sm text-purple-800 dark:text-purple-300 font-medium block">
+              Follow-up visit
+              {parentFollowUpService && (
+                <>
+                  {' for '}
+                  <span className="font-semibold">
+                    {(parentFollowUpService as any).client?.name || 'Unknown client'}
+                  </span>
+                </>
+              )}
+            </span>
+            {parentFollowUpService && (
+              <span className="text-xs text-purple-600 dark:text-purple-400">
+                {(parentFollowUpService as any).type === 'service_contract' ? 'Service Contract' :
+                 (parentFollowUpService as any).type === 'installation' ? 'Installation' : 'Once-Off'}
+                {(parentFollowUpService as any).installationDate && (
+                  <> · from {format(new Date((parentFollowUpService as any).installationDate), 'dd MMM yyyy')}</>
+                )}
+                {(parentFollowUpService as any).team?.name && (
+                  <> · {(parentFollowUpService as any).team.name}</>
+                )}
+              </span>
+            )}
+          </div>
           {parentFollowUpService && onOpenService && (
             <button
               type="button"
               onClick={() => onOpenService(parentFollowUpService)}
-              className="ml-auto text-xs text-purple-700 dark:text-purple-300 underline hover:text-purple-900 dark:hover:text-purple-100 shrink-0"
+              className="ml-2 text-xs text-purple-700 dark:text-purple-300 underline hover:text-purple-900 dark:hover:text-purple-100 shrink-0"
             >
-              View original service →
+              View original →
             </button>
           )}
         </div>
@@ -484,27 +506,33 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
     )}
     {isEditing && followUps.length > 0 && (
       <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 px-3 py-2">
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-center gap-2 mb-2">
           <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
           <span className="text-sm text-amber-800 dark:text-amber-300 font-medium">
-            {followUps.length === 1 ? "1 follow-up visit scheduled" : `${followUps.length} follow-up visits scheduled`}
+            {followUps.length === 1 ? "1 follow-up visit" : `${followUps.length} follow-up visits`}
           </span>
         </div>
-        <div className="flex flex-col gap-1 mt-1">
-          {followUps.map((fu: any) => (
-            <div key={fu.id} className="flex items-center justify-between pl-6">
-              <span className="text-xs text-amber-700 dark:text-amber-400">
-                {fu.installationDate ? format(new Date(fu.installationDate), 'dd MMM yyyy') : 'Date TBC'}
-                {' — '}
-                <span className={fu.status === 'completed' ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400'}>
-                  {fu.status === 'completed' ? 'Completed' : fu.status === 'missed' ? 'Missed' : 'Scheduled'}
+        <div className="flex flex-col gap-1.5">
+          {followUps.map((fu) => (
+            <div key={fu.id} className="flex items-center justify-between rounded-md bg-white dark:bg-gray-900 border border-amber-100 dark:border-amber-900 px-3 py-2">
+              <div className="flex flex-col min-w-0">
+                <span className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                  {fu.installationDate ? format(new Date(fu.installationDate), 'dd MMM yyyy') : 'Date TBC'}
                 </span>
-              </span>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className={`text-xs ${fu.status === 'completed' ? 'text-green-700 dark:text-green-400' : fu.status === 'missed' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                    {fu.status === 'completed' ? '✓ Completed' : fu.status === 'missed' ? '✗ Missed' : '● Scheduled'}
+                  </span>
+                  {fu.team?.name && (
+                    <span className="text-xs text-muted-foreground">· {fu.team.name}</span>
+                  )}
+                </div>
+              </div>
               {onOpenService && (
                 <button
                   type="button"
                   onClick={() => onOpenService(fu)}
-                  className="text-xs text-amber-700 dark:text-amber-300 underline hover:text-amber-900 dark:hover:text-amber-100"
+                  className="ml-3 text-xs text-amber-700 dark:text-amber-300 underline hover:text-amber-900 dark:hover:text-amber-100 shrink-0"
                 >
                   Open →
                 </button>
