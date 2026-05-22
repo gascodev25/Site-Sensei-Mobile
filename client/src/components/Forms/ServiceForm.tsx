@@ -7,6 +7,7 @@ import { insertServiceSchema, type Service, type InsertService, type Client, typ
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CalendarIcon, Repeat, Package, Wrench, Search, X, Plus, ArrowRightCircle, AlertCircle } from "lucide-react";
@@ -114,6 +115,7 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
       status: service?.status || "scheduled",
       servicePriority: service?.servicePriority || "Routine",
       serviceTag: service?.serviceTag || undefined,
+      comments: service?.comments || undefined,
       estimatedDuration: service?.estimatedDuration || 60,
       contractLengthMonths: service?.contractLengthMonths || undefined,
       recurrencePattern: service?.recurrencePattern || null,
@@ -752,6 +754,26 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
                     ))}
                   </SelectContent>
                 </Select>
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="comments"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Comments</FormLabel>
+              <FormControl>
+                <Textarea
+                  placeholder="Add any notes or comments about this service..."
+                  className="resize-none"
+                  rows={3}
+                  {...field}
+                  value={field.value ?? ""}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
