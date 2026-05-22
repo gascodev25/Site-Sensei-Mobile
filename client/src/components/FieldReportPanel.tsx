@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, AlertTriangle, Camera, FileText, User, CheckCircle, Printer } from "lucide-react";
+import { ChevronDown, ChevronUp, AlertTriangle, Camera, FileText, User, CheckCircle, Printer, CalendarClock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { FieldReport } from "@shared/schema";
@@ -197,6 +197,12 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
             <Badge className="bg-orange-100 border-orange-400 text-orange-800 text-xs">
               <AlertTriangle className="h-3 w-3 mr-1" />
               Adjusted
+            </Badge>
+          )}
+          {report.needsFollowUp && (
+            <Badge className="bg-blue-100 border-blue-400 text-blue-800 text-xs">
+              <CalendarClock className="h-3 w-3 mr-1" />
+              Follow-up needed
             </Badge>
           )}
           <span className="text-xs text-muted-foreground ml-1">{completedAt}</span>

@@ -2232,6 +2232,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           timestamp: z.string(),
         })).optional().default([]),
         notes: z.string().optional().nullable(),
+        needsFollowUp: z.boolean().optional().default(false),
       });
 
       const parseResult = fieldReportBodySchema.safeParse(req.body);
@@ -2279,6 +2280,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           clientSignature: body.clientSignature ?? null,
           photos: body.photos || [],
           hasAdjustments,
+          needsFollowUp: body.needsFollowUp ?? false,
           notes: body.notes ?? null,
         });
 
@@ -2298,6 +2300,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           clientSignature: body.clientSignature ?? null,
           photos: body.photos || [],
           hasAdjustments,
+          needsFollowUp: body.needsFollowUp ?? false,
           stockDeducted: true,
           notes: body.notes ?? null,
         });

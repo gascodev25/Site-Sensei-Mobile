@@ -63,6 +63,7 @@ export default function FieldCompletionScreen() {
   const [clientSignature, setClientSignature] = useState<string>('');
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [notes, setNotes] = useState('');
+  const [needsFollowUp, setNeedsFollowUp] = useState(false);
   const [newPhotoComment, setNewPhotoComment] = useState('');
 
   const teamSigRef = useRef<SignatureCanvasRef>(null);
@@ -156,6 +157,7 @@ export default function FieldCompletionScreen() {
         clientSignature: clientSignature || undefined,
         photos,
         hasAdjustments: hasAdjustments(),
+        needsFollowUp,
         notes: notes.trim() || undefined,
       };
       await submitFieldReport(payload);
@@ -239,6 +241,8 @@ export default function FieldCompletionScreen() {
             photoCount={photos.length}
             notes={notes}
             onNotesChange={setNotes}
+            needsFollowUp={needsFollowUp}
+            onNeedsFollowUpChange={setNeedsFollowUp}
           />
         )}
       </ScrollView>
@@ -454,6 +458,8 @@ function ReviewStep({
   photoCount,
   notes,
   onNotesChange,
+  needsFollowUp,
+  onNeedsFollowUpChange,
 }: {
   service: MobileService;
   occurrenceDate: string;
@@ -463,6 +469,8 @@ function ReviewStep({
   photoCount: number;
   notes: string;
   onNotesChange: (v: string) => void;
+  needsFollowUp: boolean;
+  onNeedsFollowUpChange: (v: boolean) => void;
 }) {
   return (
     <View style={styles.padded}>
@@ -505,6 +513,22 @@ function ReviewStep({
             ))}
         </View>
       )}
+
+      <TouchableOpacity
+        style={[styles.followUpToggle, needsFollowUp && styles.followUpToggleActive]}
+        onPress={() => onNeedsFollowUpChange(!needsFollowUp)}
+        activeOpacity={0.7}
+      >
+        <View style={styles.followUpCheckbox}>
+          {needsFollowUp && <Text style={styles.followUpCheckmark}>✓</Text>}
+        </View>
+        <View style={styles.followUpTextBlock}>
+          <Text style={[styles.followUpLabel, needsFollowUp && styles.followUpLabelActive]}>
+            Needs follow-up visit
+          </Text>
+          <Text style={styles.followUpHint}>Flag this visit so the manager can schedule a follow-up</Text>
+        </View>
+      </TouchableOpacity>
 
       <Text style={[styles.sectionHeader, styles.notesHeader]}>Notes (optional)</Text>
       <TextInput
@@ -737,6 +761,48 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   reviewValue: { color: '#111827', fontSize: 14, marginTop: 2 },
+  followUpToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 2,
+    borderColor: '#e5e7eb',
+    gap: 12,
+  },
+  followUpToggleActive: {
+    borderColor: '#2563eb',
+    backgroundColor: '#eff6ff',
+  },
+  followUpCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#2563eb',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  followUpCheckmark: {
+    color: '#2563eb',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  followUpTextBlock: { flex: 1 },
+  followUpLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  followUpLabelActive: { color: '#1d4ed8' },
+  followUpHint: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 2,
+  },
   notesHeader: { marginTop: 16 },
   notesInput: {
     borderWidth: 1,

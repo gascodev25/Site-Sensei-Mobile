@@ -140,7 +140,7 @@ export interface IStorage {
   getFieldReport(serviceId: number, completionDate: string): Promise<FieldReport | undefined>;
   getLatestFieldReport(serviceId: number): Promise<FieldReport | undefined>;
   getFieldReportById(id: number): Promise<FieldReport | undefined>;
-  getFieldReportOccurrenceFlags(serviceIds: number[]): Promise<{ serviceId: number; hasAdjustments: boolean; completionDate: string }[]>;
+  getFieldReportOccurrenceFlags(serviceIds: number[]): Promise<{ serviceId: number; hasAdjustments: boolean; needsFollowUp: boolean; completionDate: string }[]>;
   getMobileServices(teamId: number | null, range: 'today' | 'week' | 'month'): Promise<any[]>;
 
   // Invoicing operations
@@ -1743,12 +1743,13 @@ export class DatabaseStorage implements IStorage {
     return report;
   }
 
-  async getFieldReportOccurrenceFlags(serviceIds: number[]): Promise<{ serviceId: number; hasAdjustments: boolean; completionDate: string }[]> {
+  async getFieldReportOccurrenceFlags(serviceIds: number[]): Promise<{ serviceId: number; hasAdjustments: boolean; needsFollowUp: boolean; completionDate: string }[]> {
     if (serviceIds.length === 0) return [];
     const rows = await db
       .select({
         serviceId: fieldReports.serviceId,
         hasAdjustments: fieldReports.hasAdjustments,
+        needsFollowUp: fieldReports.needsFollowUp,
         completionDate: fieldReports.completionDate,
       })
       .from(fieldReports)
@@ -1757,6 +1758,7 @@ export class DatabaseStorage implements IStorage {
     return rows.map(row => ({
       serviceId: row.serviceId,
       hasAdjustments: row.hasAdjustments ?? false,
+      needsFollowUp: row.needsFollowUp ?? false,
       completionDate: row.completionDate,
     }));
   }

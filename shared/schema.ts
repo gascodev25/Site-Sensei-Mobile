@@ -196,6 +196,7 @@ export const fieldReports = pgTable("field_reports", {
     timestamp: string;
   }[]>().default([]),
   hasAdjustments: boolean("has_adjustments").default(false),
+  needsFollowUp: boolean("needs_follow_up").default(false),
   stockDeducted: boolean("stock_deducted").default(false), // Tracks whether consumable stock has been deducted
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow(),

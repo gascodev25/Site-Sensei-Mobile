@@ -74,6 +74,7 @@ export type FieldReportPayload = {
   clientSignature?: string;
   photos: { dataUrl: string; comment: string; timestamp: string }[];
   hasAdjustments: boolean;
+  needsFollowUp: boolean;
   notes?: string;
 };
 

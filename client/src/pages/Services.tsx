@@ -87,7 +87,7 @@ export default function Services() {
   });
 
   const serviceIds = services.map(s => s.id);
-  const { data: fieldReportFlags = [] } = useQuery<{ serviceId: number; hasAdjustments: boolean; completionDate: string }[]>({
+  const { data: fieldReportFlags = [] } = useQuery<{ serviceId: number; hasAdjustments: boolean; needsFollowUp: boolean; completionDate: string }[]>({
     queryKey: ["/api/field-reports/batch", serviceIds.join(",")],
     queryFn: async () => {
       if (serviceIds.length === 0) return [];
@@ -102,6 +102,12 @@ export default function Services() {
   const adjustedOccurrences = new Map<string, boolean>(
     fieldReportFlags
       .filter(f => f.hasAdjustments)
+      .map(f => [`${f.serviceId}:${f.completionDate}`, true])
+  );
+
+  const followUpOccurrences = new Map<string, boolean>(
+    fieldReportFlags
+      .filter(f => f.needsFollowUp)
       .map(f => [`${f.serviceId}:${f.completionDate}`, true])
   );
 
@@ -879,6 +885,12 @@ export default function Services() {
                                 Adjusted
                               </Badge>
                             )}
+                            {followUpOccurrences.has(`${service.id}:${format(occurrenceDate, 'yyyy-MM-dd')}`) && (
+                              <Badge className="bg-blue-100 border-blue-400 text-blue-800 text-xs shrink-0">
+                                <ArrowRightCircle className="h-3 w-3 mr-1" />
+                                Follow-up needed
+                              </Badge>
+                            )}
                           </div>
                           <div className="flex items-center text-sm text-muted-foreground mb-1">
                             <MapPin className="h-3 w-3 mr-1" />
@@ -1040,6 +1052,7 @@ export default function Services() {
               onDateClick={handleDateClick}
               onComplete={(service, date) => handleServiceComplete(service, date)}
               adjustedOccurrences={adjustedOccurrences}
+              followUpOccurrences={followUpOccurrences}
             />
           </TabsContent>
         </Tabs>

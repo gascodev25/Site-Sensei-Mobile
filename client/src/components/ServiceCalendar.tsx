@@ -18,9 +18,10 @@ interface ServiceCalendarProps {
   onDateClick?: (date: Date) => void;
   onComplete?: (service: ServiceWithDetails, date: Date) => void;
   adjustedOccurrences?: Map<string, boolean>;
+  followUpOccurrences?: Map<string, boolean>;
 }
 
-export default function ServiceCalendar({ services, onServiceClick, onServiceMove, onDateClick, onComplete, adjustedOccurrences }: ServiceCalendarProps) {
+export default function ServiceCalendar({ services, onServiceClick, onServiceMove, onDateClick, onComplete, adjustedOccurrences, followUpOccurrences }: ServiceCalendarProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [view, setView] = useState<'month' | 'week' | 'day'>('month');
   const [selectedTeam, setSelectedTeam] = useState<string>('all');
@@ -241,6 +242,12 @@ export default function ServiceCalendar({ services, onServiceClick, onServiceMov
             <Badge className="bg-orange-100 border-orange-400 text-orange-800 text-xs shrink-0 px-1 py-0">
               <AlertTriangle className="h-2.5 w-2.5 mr-0.5" />
               {size === 'large' ? 'Adjusted' : '!'}
+            </Badge>
+          )}
+          {followUpOccurrences?.has(`${service.id}:${format(displayDate, 'yyyy-MM-dd')}`) && (
+            <Badge className="bg-blue-100 border-blue-400 text-blue-800 text-xs shrink-0 px-1 py-0">
+              <ArrowRightCircle className="h-2.5 w-2.5 mr-0.5" />
+              {size === 'large' ? 'Follow-up' : '↩'}
             </Badge>
           )}
           <button
