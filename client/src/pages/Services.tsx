@@ -99,6 +99,22 @@ export default function Services() {
     staleTime: 30000,
   });
 
+  const { data: followUpCountsRaw = [] } = useQuery<{ parentServiceId: number; count: number }[]>({
+    queryKey: ["/api/services/followup-counts", serviceIds.join(",")],
+    queryFn: async () => {
+      if (serviceIds.length === 0) return [];
+      const res = await fetch(`/api/services/followup-counts?serviceIds=${serviceIds.join(",")}`, { credentials: "include" });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: serviceIds.length > 0,
+    staleTime: 30000,
+  });
+
+  const followUpCounts = new Map<number, number>(
+    followUpCountsRaw.map(r => [r.parentServiceId, r.count])
+  );
+
   const adjustedOccurrences = new Map<string, boolean>(
     fieldReportFlags
       .filter(f => f.hasAdjustments)
@@ -891,6 +907,16 @@ export default function Services() {
                                 Follow-up needed
                               </Badge>
                             )}
+                            {(() => {
+                              const cnt = followUpCounts.get(service.id);
+                              if (!cnt) return null;
+                              return (
+                                <Badge className="bg-amber-100 border-amber-400 text-amber-800 text-xs shrink-0">
+                                  <ArrowRightCircle className="h-3 w-3 mr-1" />
+                                  {cnt} follow-up{cnt !== 1 ? 's' : ''}
+                                </Badge>
+                              );
+                            })()}
                           </div>
                           <div className="flex items-center text-sm text-muted-foreground mb-1">
                             <MapPin className="h-3 w-3 mr-1" />
@@ -1053,6 +1079,7 @@ export default function Services() {
               onComplete={(service, date) => handleServiceComplete(service, date)}
               adjustedOccurrences={adjustedOccurrences}
               followUpOccurrences={followUpOccurrences}
+              followUpCounts={followUpCounts}
             />
           </TabsContent>
         </Tabs>

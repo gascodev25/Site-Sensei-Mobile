@@ -126,6 +126,7 @@ export interface IStorage {
 
   // Follow-up visit operations
   getServiceFollowUps(parentServiceId: number): Promise<ServiceWithDetails[]>;
+  getFollowUpCounts(parentServiceIds: number[]): Promise<{ parentServiceId: number; count: number }[]>;
 
   // Service stock assignment methods
   createServiceStockAssignment(assignment: any): Promise<any>;
@@ -478,6 +479,28 @@ export class DatabaseStorage implements IStorage {
       .orderBy(asc(services.installationDate));
 
     return results.map(r => ({ ...r.service, team: r.team ?? undefined }));
+  }
+
+  async getFollowUpCounts(parentServiceIds: number[]): Promise<{ parentServiceId: number; count: number }[]> {
+    if (parentServiceIds.length === 0) return [];
+    const results = await db
+      .select({
+        parentServiceId: services.parentServiceId,
+        count: sql<number>`count(*)`,
+      })
+      .from(services)
+      .where(
+        and(
+          inArray(services.parentServiceId, parentServiceIds),
+          eq(services.isFollowUp, true),
+          ne(services.status, 'completed')
+        )
+      )
+      .groupBy(services.parentServiceId);
+
+    return results
+      .filter(r => r.parentServiceId !== null)
+      .map(r => ({ parentServiceId: r.parentServiceId as number, count: Number(r.count) }));
   }
 
   async searchServices(query: string): Promise<ServiceWithDetails[]> {

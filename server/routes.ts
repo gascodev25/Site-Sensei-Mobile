@@ -870,6 +870,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/services/followup-counts', isAuthenticated, async (req, res) => {
+    try {
+      const raw = req.query.serviceIds as string;
+      if (!raw) return res.json([]);
+      const ids = raw.split(',').map(Number).filter(n => !isNaN(n) && n > 0);
+      if (ids.length === 0) return res.json([]);
+      const counts = await storage.getFollowUpCounts(ids);
+      res.json(counts);
+    } catch (error) {
+      console.error("Error fetching follow-up counts:", error);
+      res.status(500).json({ message: "Failed to fetch follow-up counts" });
+    }
+  });
+
   app.get('/api/services/:id', isAuthenticated, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
