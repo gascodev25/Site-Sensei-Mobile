@@ -308,6 +308,7 @@ export class DatabaseStorage implements IStorage {
           serviceId: serviceStockIssued.serviceId,
           name: equipment.name,
           quantity: serviceStockIssued.quantity,
+          templateId: equipment.templateId,
         })
         .from(serviceStockIssued)
         .innerJoin(equipment, eq(serviceStockIssued.equipmentId, equipment.id))
@@ -337,6 +338,49 @@ export class DatabaseStorage implements IStorage {
         }
         const entry = stockByService.get(row.serviceId)!;
         entry.consumableNames.push(row.quantity > 1 ? `${row.name} ×${row.quantity}` : row.name);
+      }
+
+      // Also include consumables derived from equipment templates
+      const equipTemplateIds = Array.from(new Set(
+        equipmentRows.map(r => r.templateId).filter(id => id !== null) as number[]
+      ));
+
+      if (equipTemplateIds.length > 0) {
+        const templateConsRows = await db
+          .select({
+            templateId: templateConsumables.templateId,
+            name: consumables.name,
+            quantity: templateConsumables.recommendedQuantity,
+          })
+          .from(templateConsumables)
+          .innerJoin(consumables, eq(templateConsumables.consumableId, consumables.id))
+          .where(inArray(templateConsumables.templateId, equipTemplateIds));
+
+        const templateConsNamesByTemplateId = new Map<number, string[]>();
+        for (const row of templateConsRows) {
+          if (!templateConsNamesByTemplateId.has(row.templateId)) {
+            templateConsNamesByTemplateId.set(row.templateId, []);
+          }
+          const qty = row.quantity || 1;
+          templateConsNamesByTemplateId.get(row.templateId)!.push(
+            qty > 1 ? `${row.name} ×${qty}` : row.name
+          );
+        }
+
+        for (const row of equipmentRows) {
+          if (!row.templateId) continue;
+          const tConsNames = templateConsNamesByTemplateId.get(row.templateId) || [];
+          if (tConsNames.length === 0) continue;
+          const entry = stockByService.get(row.serviceId);
+          if (!entry) continue;
+          const existingNames = new Set(entry.consumableNames);
+          for (const name of tConsNames) {
+            if (!existingNames.has(name)) {
+              entry.consumableNames.push(name);
+              existingNames.add(name);
+            }
+          }
+        }
       }
     }
 
