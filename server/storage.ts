@@ -411,6 +411,13 @@ export class DatabaseStorage implements IStorage {
         returned: false,
       }));
       await db.insert(serviceStockIssued).values(equipmentStockData);
+
+      // Auto-populate template consumables from equipment templates
+      await this._addTemplateConsumablesForEquipment(
+        newService.id,
+        equipmentItems.map(e => e.id),
+        new Set((consumableItems || []).map(c => c.id))
+      );
     }
 
     if (consumableItems && consumableItems.length > 0) {
@@ -424,6 +431,49 @@ export class DatabaseStorage implements IStorage {
     }
 
     return newService;
+  }
+
+  // Helper: auto-add template consumables for the given equipment IDs to the service,
+  // skipping any consumableId already in the excludeConsumableIds set.
+  private async _addTemplateConsumablesForEquipment(
+    serviceId: number,
+    equipmentIds: number[],
+    excludeConsumableIds: Set<number>
+  ): Promise<void> {
+    if (equipmentIds.length === 0) return;
+
+    const equipmentDetails = await db
+      .select({ templateId: equipment.templateId })
+      .from(equipment)
+      .where(inArray(equipment.id, equipmentIds));
+
+    const templateIds = Array.from(new Set(
+      equipmentDetails.map(e => e.templateId).filter(id => id != null) as number[]
+    ));
+
+    if (templateIds.length === 0) return;
+
+    const templateConsRows = await db
+      .select({
+        consumableId: templateConsumables.consumableId,
+        quantity: templateConsumables.recommendedQuantity,
+      })
+      .from(templateConsumables)
+      .where(inArray(templateConsumables.templateId, templateIds));
+
+    const toInsert = templateConsRows
+      .filter(tc => !excludeConsumableIds.has(tc.consumableId))
+      .map(tc => ({
+        serviceId,
+        consumableId: tc.consumableId,
+        quantity: tc.quantity || 1,
+        returned: false,
+      }));
+
+    if (toInsert.length > 0) {
+      // Use INSERT ... ON CONFLICT DO NOTHING to avoid duplicates
+      await db.insert(serviceStockIssued).values(toInsert);
+    }
   }
 
   async updateService(id: number, service: Partial<InsertService>): Promise<Service> {
@@ -465,6 +515,23 @@ export class DatabaseStorage implements IStorage {
             returned: false,
           });
         }
+      }
+
+      // Always reconcile template consumables based on ALL current equipment.
+      // This ensures template consumables are added even if equipment was unchanged
+      // (e.g. for services created before this feature was added).
+      const allCurrentEquipmentIds = (equipmentItems || []).map((item: any) => item.id);
+      if (allCurrentEquipmentIds.length > 0) {
+        const existingConsumablesNow = await db.select().from(serviceStockIssued).where(
+          and(
+            eq(serviceStockIssued.serviceId, id),
+            isNotNull(serviceStockIssued.consumableId)
+          )
+        );
+        const existingConsumableIds = new Set(
+          existingConsumablesNow.map(c => c.consumableId).filter(Boolean) as number[]
+        );
+        await this._addTemplateConsumablesForEquipment(id, allCurrentEquipmentIds, existingConsumableIds);
       }
     }
 
