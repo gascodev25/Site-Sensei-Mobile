@@ -32,6 +32,8 @@ export default function Inventory() {
   const [editingConsumable, setEditingConsumable] = useState<Consumable | null>(null);
   const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<any | null>(null);
+  const [addTemplateConsumableSearch, setAddTemplateConsumableSearch] = useState('');
+  const [editTemplateConsumableSearch, setEditTemplateConsumableSearch] = useState('');
   const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
   const { toast } = useToast();
 
@@ -349,6 +351,7 @@ export default function Inventory() {
         description: "Template created successfully",
       });
       templateForm.reset();
+      setAddTemplateConsumableSearch('');
       setIsCreateTemplateOpen(false);
     },
     onError: (error) => {
@@ -376,6 +379,7 @@ export default function Inventory() {
         description: "Template updated successfully",
       });
       templateForm.reset();
+      setEditTemplateConsumableSearch('');
       setEditingTemplate(null);
     },
     onError: (error) => {
@@ -1206,6 +1210,12 @@ export default function Inventory() {
                           render={({ field }) => (
                             <FormItem>
                               <FormLabel>Template Consumables *</FormLabel>
+                              <Input
+                                placeholder="Search consumables..."
+                                value={addTemplateConsumableSearch}
+                                onChange={(e) => setAddTemplateConsumableSearch(e.target.value)}
+                                className="mb-2"
+                              />
                               <div className="border rounded-lg p-4 max-h-48 overflow-y-auto">
                                 {consumables.length === 0 ? (
                                   <p className="text-muted-foreground text-sm">No consumables available</p>
@@ -1215,6 +1225,9 @@ export default function Inventory() {
                                       const aChecked = field.value?.includes(a.id) ? 1 : 0;
                                       const bChecked = field.value?.includes(b.id) ? 1 : 0;
                                       return bChecked - aChecked;
+                                    }).filter(c => {
+                                      const q = addTemplateConsumableSearch.toLowerCase();
+                                      return !q || c.name.toLowerCase().includes(q) || (c.stockCode || '').toLowerCase().includes(q);
                                     }).map((consumable) => (
                                       <label key={consumable.id} className="flex items-center space-x-2 cursor-pointer hover:bg-muted/50 p-2 rounded">
                                         <input
@@ -1906,7 +1919,7 @@ export default function Inventory() {
                           )}
                         </div>
                         <div className="flex space-x-1">
-                          <Dialog open={editingTemplate?.id === template.id} onOpenChange={(open) => !open && setEditingTemplate(null)}>
+                          <Dialog open={editingTemplate?.id === template.id} onOpenChange={(open) => { if (!open) { setEditingTemplate(null); setEditTemplateConsumableSearch(''); } }}>
                             <DialogTrigger asChild>
                               <Button 
                                 variant="ghost" 
@@ -1958,6 +1971,12 @@ export default function Inventory() {
                                     render={({ field }) => (
                                       <FormItem>
                                         <FormLabel>Template Consumables *</FormLabel>
+                                        <Input
+                                          placeholder="Search consumables..."
+                                          value={editTemplateConsumableSearch}
+                                          onChange={(e) => setEditTemplateConsumableSearch(e.target.value)}
+                                          className="mb-2"
+                                        />
                                         <div className="border rounded-lg p-4 max-h-48 overflow-y-auto">
                                           {consumables.length === 0 ? (
                                             <p className="text-muted-foreground text-sm">No consumables available</p>
@@ -1967,6 +1986,9 @@ export default function Inventory() {
                                                 const aChecked = field.value?.includes(a.id) ? 1 : 0;
                                                 const bChecked = field.value?.includes(b.id) ? 1 : 0;
                                                 return bChecked - aChecked;
+                                              }).filter(c => {
+                                                const q = editTemplateConsumableSearch.toLowerCase();
+                                                return !q || c.name.toLowerCase().includes(q) || (c.stockCode || '').toLowerCase().includes(q);
                                               }).map((consumable) => (
                                                 <label key={consumable.id} className="flex items-center space-x-2 cursor-pointer hover:bg-muted/50 p-2 rounded">
                                                   <input
