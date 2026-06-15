@@ -1211,7 +1211,11 @@ export default function Inventory() {
                                   <p className="text-muted-foreground text-sm">No consumables available</p>
                                 ) : (
                                   <div className="space-y-2">
-                                    {consumables.map((consumable) => (
+                                    {[...consumables].sort((a, b) => {
+                                      const aChecked = field.value?.includes(a.id) ? 1 : 0;
+                                      const bChecked = field.value?.includes(b.id) ? 1 : 0;
+                                      return bChecked - aChecked;
+                                    }).map((consumable) => (
                                       <label key={consumable.id} className="flex items-center space-x-2 cursor-pointer hover:bg-muted/50 p-2 rounded">
                                         <input
                                           type="checkbox"
@@ -1959,7 +1963,11 @@ export default function Inventory() {
                                             <p className="text-muted-foreground text-sm">No consumables available</p>
                                           ) : (
                                             <div className="space-y-2">
-                                              {consumables.map((consumable) => (
+                                              {[...consumables].sort((a, b) => {
+                                                const aChecked = field.value?.includes(a.id) ? 1 : 0;
+                                                const bChecked = field.value?.includes(b.id) ? 1 : 0;
+                                                return bChecked - aChecked;
+                                              }).map((consumable) => (
                                                 <label key={consumable.id} className="flex items-center space-x-2 cursor-pointer hover:bg-muted/50 p-2 rounded">
                                                   <input
                                                     type="checkbox"
