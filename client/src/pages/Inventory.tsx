@@ -746,7 +746,23 @@ export default function Inventory() {
               )}
               
               {activeTab === "equipment" && (
-                <Dialog open={isCreateEquipmentOpen} onOpenChange={setIsCreateEquipmentOpen}>
+                <Dialog open={isCreateEquipmentOpen} onOpenChange={(open) => {
+                    if (open) {
+                      equipmentForm.reset({
+                        name: "",
+                        stockCode: "",
+                        price: "",
+                        minStockLevel: "0",
+                        currentStock: "0",
+                        status: "in_warehouse",
+                        barcode: "",
+                        qrCode: "",
+                        templateId: "",
+                        consumableIds: [],
+                      });
+                    }
+                    setIsCreateEquipmentOpen(open);
+                  }}>
                   <DialogTrigger asChild>
                     <Button data-testid="button-add-equipment">
                       <Plus className="h-4 w-4 mr-2" />
