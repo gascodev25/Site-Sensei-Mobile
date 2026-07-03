@@ -411,13 +411,6 @@ export class DatabaseStorage implements IStorage {
         returned: false,
       }));
       await db.insert(serviceStockIssued).values(equipmentStockData);
-
-      // Auto-populate template consumables from equipment templates
-      await this._addTemplateConsumablesForEquipment(
-        newService.id,
-        equipmentItems.map(e => e.id),
-        new Set((consumableItems || []).map(c => c.id))
-      );
     }
 
     if (consumableItems && consumableItems.length > 0) {
@@ -430,49 +423,95 @@ export class DatabaseStorage implements IStorage {
       await db.insert(serviceStockIssued).values(consumableStockData);
     }
 
+    // Auto-populate template consumables (insert-only; skip manually-specified consumables)
+    if (equipmentItems && equipmentItems.length > 0) {
+      await this._reconcileTemplateConsumables(
+        newService.id,
+        equipmentItems.map(e => ({ id: e.id, quantity: e.quantity || 1 })),
+        { updateExisting: false, skipConsumableIds: new Set((consumableItems || []).map(c => c.id)) }
+      );
+    }
+
     return newService;
   }
 
-  // Helper: auto-add template consumables for the given equipment IDs to the service,
-  // skipping any consumableId already in the excludeConsumableIds set.
-  private async _addTemplateConsumablesForEquipment(
+  // Reconcile template consumables for the equipment on a service.
+  // Calculates equipment_qty × consumable_per_unit for each template consumable.
+  // In insert-only mode (updateExisting=false): only INSERT records that are missing,
+  //   skipping any consumableId in skipConsumableIds (manually-specified ones).
+  // In update mode (updateExisting=true): also UPDATE existing records to the calculated quantity.
+  private async _reconcileTemplateConsumables(
     serviceId: number,
-    equipmentIds: number[],
-    excludeConsumableIds: Set<number>
+    equipmentItems: { id: number; quantity: number }[],
+    options: { updateExisting: boolean; skipConsumableIds?: Set<number> }
   ): Promise<void> {
-    if (equipmentIds.length === 0) return;
+    if (equipmentItems.length === 0) return;
 
     const equipmentDetails = await db
-      .select({ templateId: equipment.templateId })
+      .select({ id: equipment.id, templateId: equipment.templateId })
       .from(equipment)
-      .where(inArray(equipment.id, equipmentIds));
+      .where(inArray(equipment.id, equipmentItems.map(e => e.id)));
 
-    const templateIds = Array.from(new Set(
-      equipmentDetails.map(e => e.templateId).filter(id => id != null) as number[]
-    ));
+    // Map: templateId → total equipment units using that template on this service
+    const equipQtyMap = new Map(equipmentItems.map(e => [e.id, e.quantity || 1]));
+    const templateQtyMap = new Map<number, number>();
+    for (const eq of equipmentDetails) {
+      if (eq.templateId != null) {
+        const eqQty = equipQtyMap.get(eq.id) || 1;
+        templateQtyMap.set(eq.templateId, (templateQtyMap.get(eq.templateId) || 0) + eqQty);
+      }
+    }
 
+    const templateIds = Array.from(templateQtyMap.keys());
     if (templateIds.length === 0) return;
 
     const templateConsRows = await db
       .select({
+        templateId: templateConsumables.templateId,
         consumableId: templateConsumables.consumableId,
-        quantity: templateConsumables.recommendedQuantity,
+        recommendedQty: templateConsumables.recommendedQuantity,
       })
       .from(templateConsumables)
       .where(inArray(templateConsumables.templateId, templateIds));
 
-    const toInsert = templateConsRows
-      .filter(tc => !excludeConsumableIds.has(tc.consumableId))
-      .map(tc => ({
-        serviceId,
-        consumableId: tc.consumableId,
-        quantity: tc.quantity || 1,
-        returned: false,
-      }));
+    // Calculate required quantity per consumable: sum(equipment_units × consumable_per_unit)
+    // across all templates (a consumable may appear in multiple templates)
+    const requiredMap = new Map<number, number>();
+    for (const tc of templateConsRows) {
+      const equipTotalQty = templateQtyMap.get(tc.templateId) || 1;
+      const qtyPerUnit = tc.recommendedQty || 1;
+      requiredMap.set(tc.consumableId,
+        (requiredMap.get(tc.consumableId) || 0) + (equipTotalQty * qtyPerUnit));
+    }
 
-    if (toInsert.length > 0) {
-      // Use INSERT ... ON CONFLICT DO NOTHING to avoid duplicates
-      await db.insert(serviceStockIssued).values(toInsert);
+    // Get existing consumable records for this service
+    const existingRecords = await db.select().from(serviceStockIssued).where(
+      and(eq(serviceStockIssued.serviceId, serviceId), isNotNull(serviceStockIssued.consumableId))
+    );
+    const existingMap = new Map(
+      existingRecords.filter(r => r.consumableId != null).map(r => [r.consumableId!, r])
+    );
+
+    const skip = options.skipConsumableIds || new Set<number>();
+
+    for (const [consumableId, qty] of requiredMap) {
+      if (skip.has(consumableId)) continue;
+      const existingRecord = existingMap.get(consumableId);
+      if (existingRecord) {
+        if (options.updateExisting) {
+          await db.update(serviceStockIssued)
+            .set({ quantity: qty })
+            .where(eq(serviceStockIssued.id, existingRecord.id));
+        }
+        // In insert-only mode: record exists, skip
+      } else {
+        await db.insert(serviceStockIssued).values({
+          serviceId,
+          consumableId,
+          quantity: qty,
+          returned: false,
+        });
+      }
     }
   }
 
@@ -517,22 +556,6 @@ export class DatabaseStorage implements IStorage {
         }
       }
 
-      // Always reconcile template consumables based on ALL current equipment.
-      // This ensures template consumables are added even if equipment was unchanged
-      // (e.g. for services created before this feature was added).
-      const allCurrentEquipmentIds = (equipmentItems || []).map((item: any) => item.id);
-      if (allCurrentEquipmentIds.length > 0) {
-        const existingConsumablesNow = await db.select().from(serviceStockIssued).where(
-          and(
-            eq(serviceStockIssued.serviceId, id),
-            isNotNull(serviceStockIssued.consumableId)
-          )
-        );
-        const existingConsumableIds = new Set(
-          existingConsumablesNow.map(c => c.consumableId).filter(Boolean) as number[]
-        );
-        await this._addTemplateConsumablesForEquipment(id, allCurrentEquipmentIds, existingConsumableIds);
-      }
     }
 
     if (consumableItems !== undefined) {
@@ -566,6 +589,16 @@ export class DatabaseStorage implements IStorage {
           });
         }
       }
+    }
+
+    // After all stock changes, reconcile template consumable quantities based on current equipment.
+    // This ensures quantities stay correct (equipment_qty × per-unit) even when equipment count changes.
+    if (equipmentItems !== undefined && (equipmentItems || []).length > 0) {
+      await this._reconcileTemplateConsumables(
+        id,
+        (equipmentItems || []).map((e: any) => ({ id: e.id, quantity: e.quantity || 1 })),
+        { updateExisting: true }
+      );
     }
 
     return updatedService;
@@ -1542,14 +1575,18 @@ export class DatabaseStorage implements IStorage {
           }
         }
 
-        // Add template consumables from equipment
+        // Add template consumables from equipment — fallback for services without explicit
+        // consumable records (created before auto-population). Skip any consumable already
+        // counted via a direct record to avoid double-counting.
+        const directConsIds = new Set(directCons.map(dc => dc.consumable.id));
         const equipItems = equipmentByService.get(service.id) || [];
         for (const equipItem of equipItems) {
           if (equipItem.equipment.templateId) {
             const templateCons = templateConsumablesByTemplate.get(equipItem.equipment.templateId) || [];
             for (const tc of templateCons) {
+              if (directConsIds.has(tc.consumable.id)) continue; // already counted via direct record
               const existing = consumableRequirements.get(tc.consumable.id);
-              const qty = tc.templateConsumable.recommendedQuantity || 1;
+              const qty = (tc.templateConsumable.recommendedQuantity || 1) * (equipItem.stockItem.quantity || 1);
               if (existing) {
                 existing.quantity += qty;
               } else {
@@ -1794,14 +1831,17 @@ export class DatabaseStorage implements IStorage {
           }
         }
 
-        // Add template consumables from equipment
+        // Add template consumables from equipment — fallback for services without explicit
+        // consumable records. Skip any consumable already counted via a direct record.
+        const directConsIds = new Set(directCons.map(dc => dc.consumable.id));
         const equipItems = equipmentByService.get(service.id) || [];
         for (const equipItem of equipItems) {
           if (equipItem.equipment.templateId) {
             const templateCons = templateConsumablesByTemplate.get(equipItem.equipment.templateId) || [];
             for (const tc of templateCons) {
+              if (directConsIds.has(tc.consumable.id)) continue; // already counted via direct record
               const existing = consumableRequirements.get(tc.consumable.id);
-              const qty = tc.templateConsumable.recommendedQuantity || 1;
+              const qty = (tc.templateConsumable.recommendedQuantity || 1) * (equipItem.stockItem.quantity || 1);
               if (existing) {
                 existing.quantity += qty;
               } else {
