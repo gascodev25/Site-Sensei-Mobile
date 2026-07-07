@@ -22,6 +22,31 @@ The system is built as a full-stack web application using modern technologies in
 - Auth: Supports both Replit OAuth AND local username/password
 - `REPLIT_DOMAINS` env var controls which mode — if absent, Replit OAuth is skipped
 
+## Google Calendar Sync
+
+The app automatically syncs scheduled services to the **'Hygiene & Pest Control'** Google Calendar in your Google Workspace. Changes made in the app (create, edit, delete, complete) are pushed to the calendar within seconds. The calendar is view-only for staff.
+
+**Required Replit Secrets:**
+- `GOOGLE_CALENDAR_CREDENTIALS` — The full contents of the Service Account JSON key file (copied as a single-line string)
+- `GOOGLE_CALENDAR_ID` — The calendar ID from Google Calendar settings (e.g. `c_7dc3a955e905851953afc...@group.calendar.google.com`)
+
+**One-time Google setup steps:**
+1. Go to [Google Cloud Console](https://console.cloud.google.com) → create or select a project
+2. Enable the **Google Calendar API**
+3. Create a **Service Account** (IAM & Admin → Service Accounts → Create)
+4. Create a JSON key for the service account and download the `.json` file
+5. In Google Calendar, open **'Hygiene & Pest Control'** settings → **Share with specific people** → add the service account email (ends in `@...iam.gserviceaccount.com`) with **"Make changes to events"** permission
+6. Paste the JSON file contents into the `GOOGLE_CALENDAR_CREDENTIALS` Replit secret
+7. Paste the Calendar ID into the `GOOGLE_CALENDAR_ID` Replit secret
+
+**Initial sync** (run once after setup, superuser/manager only):
+```
+POST /api/google-calendar/sync-all
+```
+This populates the calendar with all existing scheduled services.
+
+**If credentials are not configured**, the app continues to work normally — calendar sync is silently skipped.
+
 ## Recent Changes
 
 **Single Database Architecture — ITEX is Data Master (April 2026)**

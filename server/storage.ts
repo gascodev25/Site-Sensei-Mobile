@@ -13,6 +13,7 @@ import {
   templateConsumables,
   equipmentConsumables,
   fieldReports,
+  googleCalendarEventIds,
   type User,
   type UpsertUser,
   type Client,
@@ -166,6 +167,11 @@ export interface IStorage {
     }[];
   }[]>;
   returnStockItem(id: number): Promise<any>;
+
+  // Google Calendar event ID tracking
+  getGoogleCalendarEvents(serviceId: number): Promise<{ id: number; serviceId: number; occurrenceDate: string | null; googleEventId: string }[]>;
+  saveGoogleCalendarEvent(serviceId: number, occurrenceDate: string | null, googleEventId: string): Promise<void>;
+  deleteGoogleCalendarEvents(serviceId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2153,6 +2159,22 @@ export class DatabaseStorage implements IStorage {
         quantity: e.quantity ?? 1,
       })),
     }));
+  }
+
+  // Google Calendar event ID tracking
+  async getGoogleCalendarEvents(serviceId: number) {
+    return await db
+      .select()
+      .from(googleCalendarEventIds)
+      .where(eq(googleCalendarEventIds.serviceId, serviceId));
+  }
+
+  async saveGoogleCalendarEvent(serviceId: number, occurrenceDate: string | null, googleEventId: string) {
+    await db.insert(googleCalendarEventIds).values({ serviceId, occurrenceDate, googleEventId });
+  }
+
+  async deleteGoogleCalendarEvents(serviceId: number) {
+    await db.delete(googleCalendarEventIds).where(eq(googleCalendarEventIds.serviceId, serviceId));
   }
 }
 

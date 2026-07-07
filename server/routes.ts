@@ -18,6 +18,12 @@ import {
 } from "@shared/schema";
 import { generateOccurrences } from "@shared/recurrence";
 import { z } from "zod";
+import {
+  syncServiceToCalendar,
+  removeServiceFromCalendar,
+  isGoogleCalendarConfigured,
+  getUpcomingOccurrenceDates,
+} from "./googleCalendar";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
@@ -151,6 +157,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     // Local user - already has all data
     return currentUser;
+  };
+
+  // Helper to get client name and team name for calendar sync
+  const getCalendarContext = async (service: { clientId: number; teamId?: number | null }) => {
+    const [client, teams] = await Promise.all([
+      storage.getClient(service.clientId),
+      storage.getServiceTeams(),
+    ]);
+    const team = teams.find(t => t.id === service.teamId);
+    return {
+      clientName: client?.name || `Client ${service.clientId}`,
+      teamName: team?.name || 'Unassigned',
+    };
+  };
+
+  // Fire-and-forget Google Calendar sync (never throws — failures are logged only)
+  const fireCalendarSync = (serviceId: number, service: any, clientName: string, teamName: string) => {
+    if (!isGoogleCalendarConfigured()) return;
+    syncServiceToCalendar(service, clientName, teamName, storage).catch(() => {});
+  };
+
+  const fireCalendarRemove = (serviceId: number) => {
+    if (!isGoogleCalendarConfigured()) return;
+    removeServiceFromCalendar(serviceId, storage).catch(() => {});
   };
 
   // User Management routes (superuser and manager only)
@@ -979,6 +1009,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.status(201).json(service);
+
+      getCalendarContext(service).then(({ clientName, teamName }) => {
+        fireCalendarSync(service.id, service, clientName, teamName);
+      }).catch(() => {});
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Validation error", errors: error.errors });
@@ -1028,6 +1062,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.json(service);
+
+      getCalendarContext(service).then(({ clientName, teamName }) => {
+        fireCalendarSync(service.id, service, clientName, teamName);
+      }).catch(() => {});
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Validation error", errors: error.errors });
@@ -1215,6 +1253,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.json(service);
+
+      getCalendarContext(service).then(({ clientName, teamName }) => {
+        fireCalendarSync(service.id, service, clientName, teamName);
+      }).catch(() => {});
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ 
@@ -1347,7 +1389,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       });
 
-      res.json({ originalService: await storage.getService(id), newService });
+      const [updatedOriginal, updatedNew] = await Promise.all([
+        storage.getService(id),
+        storage.getService(newService.id),
+      ]);
+      res.json({ originalService: updatedOriginal, newService: updatedNew });
+
+      // Sync both the trimmed original and the new series to Google Calendar
+      if (updatedOriginal) {
+        getCalendarContext(updatedOriginal).then(({ clientName, teamName }) => {
+          fireCalendarSync(updatedOriginal!.id, updatedOriginal, clientName, teamName);
+        }).catch(() => {});
+      }
+      if (updatedNew) {
+        getCalendarContext(updatedNew).then(({ clientName, teamName }) => {
+          fireCalendarSync(updatedNew!.id, updatedNew, clientName, teamName);
+        }).catch(() => {});
+      }
     } catch (error) {
       console.error("Error splitting service:", error);
       res.status(500).json({ message: "Failed to split service" });
@@ -1463,6 +1521,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Remove calendar events before deleting so we still have the ID
+      fireCalendarRemove(id);
+
       // Now delete the service
       await storage.deleteService(id);
 
@@ -1481,6 +1542,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error deleting service:", error);
       res.status(500).json({ message: "Failed to delete service" });
+    }
+  });
+
+  // Google Calendar routes
+  app.get('/api/google-calendar/status', isAuthenticated, async (req, res) => {
+    res.json({ configured: isGoogleCalendarConfigured() });
+  });
+
+  app.post('/api/google-calendar/sync-all', isAuthenticated, async (req, res) => {
+    try {
+      const user = await getUserWithRoles(req);
+      const userRoles = user?.roles || 'user';
+      if (!userRoles.includes('superuser') && !userRoles.includes('manager')) {
+        return res.status(403).json({ message: "Insufficient permissions" });
+      }
+
+      if (!isGoogleCalendarConfigured()) {
+        return res.status(503).json({ message: "Google Calendar is not configured. Set GOOGLE_CALENDAR_CREDENTIALS and GOOGLE_CALENDAR_ID secrets." });
+      }
+
+      const allServices = await storage.getServices();
+      const scheduledServices = (allServices as any[]).filter((s: any) => s.status === 'scheduled');
+
+      res.json({ message: `Starting sync for ${scheduledServices.length} scheduled services. This runs in the background.` });
+
+      (async () => {
+        let synced = 0;
+        let failed = 0;
+        for (const svc of scheduledServices) {
+          try {
+            const clientName = (svc as any).client?.name || `Client ${svc.clientId}`;
+            const teamName = (svc as any).team?.name || 'Unassigned';
+            await syncServiceToCalendar(svc, clientName, teamName, storage);
+            synced++;
+          } catch {
+            failed++;
+          }
+        }
+        console.log(`[GoogleCalendar] sync-all complete: ${synced} synced, ${failed} failed`);
+      })();
+    } catch (error) {
+      console.error("Error in sync-all:", error);
+      res.status(500).json({ message: "Failed to start sync" });
     }
   });
 

@@ -1,0 +1,1 @@
+- [Google Calendar Sync](google-calendar-sync.md) — Service Account JWT auth; two secrets needed; fire-and-forget after each CRUD; initial sync via POST /api/google-calendar/sync-all.

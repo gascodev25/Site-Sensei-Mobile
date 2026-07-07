@@ -204,6 +204,14 @@ export const fieldReports = pgTable("field_reports", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Google Calendar Event ID tracking
+export const googleCalendarEventIds = pgTable("google_calendar_event_ids", {
+  id: serial("id").primaryKey(),
+  serviceId: integer("service_id").references(() => services.id).notNull(),
+  occurrenceDate: varchar("occurrence_date", { length: 20 }), // YYYY-MM-DD for recurring occurrences, null for once-off
+  googleEventId: varchar("google_event_id", { length: 512 }).notNull(),
+});
+
 // Audit Log
 export const auditLog = pgTable("audit_log", {
   id: serial("id").primaryKey(),
