@@ -13,9 +13,9 @@ This affects `googleapis` and all of its peer deps (`googleapis-common`, `google
 SSH commands sent to the remote server.
 
 ## The fix
-googleapis and its ~40 peer deps are copied from Replit's local `node_modules/` to the server via SCP
+googleapis and its peer deps are copied from Replit's local `node_modules/` to the server via SCP
 on every deploy. The `scripts/deploy-itex.sh` script:
-1. Tars ~40 packages into `/tmp/google_all_deps.tar.gz` (~18MB compressed)
+1. Tars all packages into `/tmp/google_all_deps.tar.gz` (~18MB compressed)
 2. SCPs the tar to the server
 3. Extracts it into `/opt/sitesensei/node_modules/`
 
@@ -39,7 +39,23 @@ debug, define-data-property, dunder-proto, es-define-property, es-errors,
 es-object-atoms, extend, function-bind, get-intrinsic, get-proto, gopd,
 has-property-descriptors, has-symbols, hasown, https-proxy-agent, json-bigint,
 math-intrinsics, ms, node-fetch, object-inspect, qs, safe-buffer,
-set-function-length, side-channel, tr46, webidl-conversions, whatwg-url
+set-function-length, side-channel, tr46, webidl-conversions, whatwg-url,
+**data-uri-to-buffer, fetch-blob, formdata-polyfill, node-domexception, web-streams-polyfill**
+
+The last 5 are deps of `node-fetch` v3 (required by `googleapis-common/node_modules/node-fetch`).
+They must be at the TOP-LEVEL `node_modules/`, not nested. Without them, every API call fails with
+`Cannot find package 'data-uri-to-buffer'` etc. — but since the error is caught in try/catch,
+the sync silently completes with 0 failures logged (calendar events are never created).
 
 Note: some of these (debug, ms, extend, qs) may already be present on the server
 from other packages — overwriting them is harmless.
+
+## The Google Calendar API must be enabled
+The service account credentials authenticate fine, but the API itself must be enabled in Google
+Cloud Console at: https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview
+**Without this, ALL API calls fail with "Google Calendar API has not been used in this project".**
+The sync call returns 200 OK and logs "0 failed" because errors are silently caught.
+
+## SSH key reconstruction
+The SSH key in `SITESENSEI_SSH_KEY` must be reformatted using the Node.js script pattern (deploy-itex.sh).
+Simple `fs.writeFileSync` with the raw env var fails — the key body needs 64-char line wrapping.

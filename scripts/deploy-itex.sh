@@ -76,6 +76,7 @@ tar -czf /tmp/google_all_deps.tar.gz -C node_modules \
   https-proxy-agent json-bigint math-intrinsics ms node-fetch object-inspect \
   qs safe-buffer set-function-length side-channel tr46 \
   webidl-conversions whatwg-url \
+  data-uri-to-buffer fetch-blob formdata-polyfill node-domexception web-streams-polyfill \
   2>/dev/null || true
 
 echo "=== Packaging app ==="
