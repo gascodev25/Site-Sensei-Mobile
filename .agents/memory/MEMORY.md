@@ -1,2 +1,3 @@
 - [Google Calendar Sync](google-calendar-sync.md) — Service Account JWT auth; two secrets needed; fire-and-forget after each CRUD; initial sync via POST /api/google-calendar/sync-all.
-- [ITEX googleapis deployment](itex-googleapis-deploy.md) — googleapis peer deps are empty on server; deploy via SCP tar, not bundling or npm.
+- [ITEX googleapis deployment](itex-googleapis-deploy.md) — googleapis peer deps are empty on server; deploy via SCP tar, not bundling or npm; GCal API must be enabled in GCP console; .env credentials must be single-line JSON (bash source strips double-quotes).
+- [GCal sync-all reliability](gcal-sync-pitfalls.md) — sync-all runs as fire-and-forget and gets killed by PM2 memory restart; run as standalone node script via SCP for full syncs.

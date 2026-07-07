@@ -1597,6 +1597,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           } catch {
             failed++;
           }
+          // Small pause every 20 services to keep memory usage stable
+          if (i > 0 && i % 20 === 0) {
+            await new Promise(r => setTimeout(r, 200));
+          }
         }
         console.log(`[GoogleCalendar] sync-all complete: ${synced} synced, ${failed} failed`);
       })();

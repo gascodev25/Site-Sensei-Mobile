@@ -82,7 +82,7 @@ export function getUpcomingOccurrenceDates(service: Service): string[] {
 
   const now = new Date();
   const endDate = recurrencePattern.end_date ? new Date(recurrencePattern.end_date) : null;
-  const rangeEnd = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+  const rangeEnd = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
   const excludedDates = (service.excludedDates as string[]) || [];
 
   const occurrences = generateOccurrences(new Date(service.installationDate), recurrencePattern.interval, {
