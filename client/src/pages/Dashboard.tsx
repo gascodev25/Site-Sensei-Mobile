@@ -58,12 +58,12 @@ export default function Dashboard() {
   });
 
   const { data: lowStock } = useQuery<any[]>({
-    queryKey: ["/api/inventory"],
+    queryKey: ["/api/consumables?lowStock=true"],
     enabled: activeModal === "low-stock",
   });
 
   const { data: expiringContracts } = useQuery<any[]>({
-    queryKey: ["/api/clients"],
+    queryKey: ["/api/services"],
     enabled: activeModal === "expiring-contracts",
   });
 
@@ -216,18 +216,18 @@ export default function Dashboard() {
                   </TableHeader>
                   <TableBody>
                     {servicesToday?.filter(s => {
-                      if (!s.scheduledDate) return false;
+                      if (!s.installationDate) return false;
                       try {
-                        const date = new Date(s.scheduledDate);
+                        const date = new Date(s.installationDate);
                         return !isNaN(date.getTime()) && format(date, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd');
                       } catch (e) {
                         return false;
                       }
                     }).map((s: any) => (
                       <TableRow key={s.id} className="cursor-pointer hover:!bg-blue-50 dark:hover:!bg-blue-950 transition-colors" onClick={() => setSelectedService(s)}>
-                        <TableCell className="font-medium">{s.clientName}</TableCell>
+                        <TableCell className="font-medium">{s.client?.name}</TableCell>
                         <TableCell>{s.type}</TableCell>
-                        <TableCell>{format(new Date(s.scheduledDate), 'HH:mm')}</TableCell>
+                        <TableCell>{format(new Date(s.installationDate), 'HH:mm')}</TableCell>
                         <TableCell><Badge variant="outline">{s.status}</Badge></TableCell>
                         <TableCell><ExternalLink className="h-4 w-4 text-muted-foreground" /></TableCell>
                       </TableRow>
@@ -279,14 +279,17 @@ export default function Dashboard() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {lowStock?.filter(i => i.currentStock <= i.minThreshold).map((i: any) => (
+                    {lowStock?.filter(i => i.currentStock <= i.minStockLevel).map((i: any) => (
                       <TableRow key={i.id} className="hover:!bg-blue-50 dark:hover:!bg-blue-950 transition-colors">
                         <TableCell className="font-medium">{i.name}</TableCell>
                         <TableCell>{i.category}</TableCell>
                         <TableCell className="text-destructive font-bold">{i.currentStock}</TableCell>
-                        <TableCell>{i.minThreshold}</TableCell>
+                        <TableCell>{i.minStockLevel}</TableCell>
                       </TableRow>
                     ))}
+                    {(!lowStock || lowStock.length === 0) && (
+                      <TableRow><TableCell colSpan={4} className="text-center py-4 text-muted-foreground">No low stock items</TableCell></TableRow>
+                    )}
                   </TableBody>
                 </Table>
               )}
@@ -296,24 +299,37 @@ export default function Dashboard() {
                     <TableRow>
                       <TableHead>Client Name</TableHead>
                       <TableHead>Contract End Date</TableHead>
-                      <TableHead>Monthly Value</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {expiringContracts?.filter(c => {
-                      if (!c.contractEndDate) return false;
-                      const end = new Date(c.contractEndDate);
+                    {(() => {
                       const now = new Date();
                       const thirtyDays = new Date();
                       thirtyDays.setDate(now.getDate() + 30);
-                      return end >= now && end <= thirtyDays;
-                    }).map((c: any) => (
-                      <TableRow key={c.id} className="hover:!bg-blue-50 dark:hover:!bg-blue-950 transition-colors">
-                        <TableCell className="font-medium">{c.name}</TableCell>
-                        <TableCell>{format(new Date(c.contractEndDate), 'dd MMM yyyy')}</TableCell>
-                        <TableCell>R{c.monthlyValue?.toLocaleString()}</TableCell>
-                      </TableRow>
-                    ))}
+                      const filtered = expiringContracts?.filter(s => {
+                        if (s.type !== 'service_contract' || !s.installationDate || !s.contractLengthMonths) return false;
+                        const start = new Date(s.installationDate);
+                        const end = new Date(start);
+                        end.setMonth(end.getMonth() + s.contractLengthMonths);
+                        return end >= now && end <= thirtyDays;
+                      }) || [];
+                      if (filtered.length === 0) {
+                        return (
+                          <TableRow><TableCell colSpan={2} className="text-center py-4 text-muted-foreground">No contracts expiring in the next 30 days</TableCell></TableRow>
+                        );
+                      }
+                      return filtered.map((s: any) => {
+                        const start = new Date(s.installationDate);
+                        const end = new Date(start);
+                        end.setMonth(end.getMonth() + s.contractLengthMonths);
+                        return (
+                          <TableRow key={s.id} className="hover:!bg-blue-50 dark:hover:!bg-blue-950 transition-colors">
+                            <TableCell className="font-medium">{s.client?.name}</TableCell>
+                            <TableCell>{format(end, 'dd MMM yyyy')}</TableCell>
+                          </TableRow>
+                        );
+                      });
+                    })()}
                   </TableBody>
                 </Table>
               )}
