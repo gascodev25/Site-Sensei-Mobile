@@ -13,7 +13,7 @@ import ContractAlerts from "@/components/Dashboard/ContractAlerts";
 import ServiceForm from "@/components/Forms/ServiceForm";
 import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
-import { Plus, Download, Calendar, Package, AlertCircle, CheckCircle, File, ExternalLink, ArrowRightCircle } from "lucide-react";
+import { Plus, Download, Calendar, Package, AlertCircle, CheckCircle, File, ExternalLink, ArrowRightCircle, Copy, Check } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,7 @@ export default function Dashboard() {
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<any>(null);
+  const [copied, setCopied] = useState(false);
   const { toast } = useToast();
   const { isAuthenticated, isLoading } = useAuth();
   const [, navigate] = useLocation();
@@ -107,6 +108,72 @@ export default function Dashboard() {
       </div>
     );
   }
+
+  const copyModalContent = () => {
+    let text = '';
+    const today = format(new Date(), 'dd MMM yyyy');
+
+    if (activeModal === 'services-today') {
+      const rows = (servicesToday ?? []).filter(s => {
+        if (!s.installationDate) return false;
+        try { return format(new Date(s.installationDate), 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd'); } catch { return false; }
+      });
+      text = `Services Today — ${today}\n`;
+      text += `${'─'.repeat(50)}\n`;
+      if (rows.length === 0) {
+        text += 'No services scheduled for today.\n';
+      } else {
+        rows.forEach(s => {
+          text += `• ${s.client?.name ?? '—'}  |  ${s.type ?? '—'}  |  ${s.installationDate ? format(new Date(s.installationDate), 'HH:mm') : '—'}  |  ${s.status ?? '—'}\n`;
+        });
+      }
+    } else if (activeModal === 'missed-services') {
+      const rows = (missedServices ?? []).filter(item => item.missedDate && !isNaN(new Date(item.missedDate).getTime()));
+      text = `Missed Services\n`;
+      text += `${'─'.repeat(50)}\n`;
+      if (rows.length === 0) {
+        text += 'No missed services recorded.\n';
+      } else {
+        rows.forEach(item => {
+          text += `• ${item.service?.client?.name ?? 'Unknown'}  |  ${item.service?.type ?? '—'}  |  ${format(new Date(item.missedDate), 'dd MMM yyyy')}  |  Missed\n`;
+        });
+      }
+    } else if (activeModal === 'low-stock') {
+      const rows = (lowStock ?? []).filter(i => i.currentStock <= i.minStockLevel);
+      text = `Low Stock Items — ${today}\n`;
+      text += `${'─'.repeat(50)}\n`;
+      if (rows.length === 0) {
+        text += 'No low stock items.\n';
+      } else {
+        rows.forEach(i => {
+          text += `• ${i.name}  |  Current: ${i.currentStock}  |  Min: ${i.minStockLevel}\n`;
+        });
+      }
+    } else if (activeModal === 'expiring-contracts') {
+      const now = new Date();
+      const thirtyDays = new Date(); thirtyDays.setDate(now.getDate() + 30);
+      const rows = (expiringContracts ?? []).filter(s => {
+        if (s.type !== 'service_contract' || !s.installationDate || !s.contractLengthMonths) return false;
+        const end = new Date(s.installationDate); end.setMonth(end.getMonth() + s.contractLengthMonths);
+        return end >= now && end <= thirtyDays;
+      });
+      text = `Expiring Contracts (next 30 days) — ${today}\n`;
+      text += `${'─'.repeat(50)}\n`;
+      if (rows.length === 0) {
+        text += 'No contracts expiring in the next 30 days.\n';
+      } else {
+        rows.forEach(s => {
+          const end = new Date(s.installationDate); end.setMonth(end.getMonth() + s.contractLengthMonths);
+          text += `• ${s.client?.name ?? '—'}  |  Expires: ${format(end, 'dd MMM yyyy')}\n`;
+        });
+      }
+    }
+
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -196,12 +263,23 @@ export default function Dashboard() {
         <Dialog open={activeModal !== null} onOpenChange={() => setActiveModal(null)}>
           <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
             <DialogHeader>
-              <DialogTitle>
-                {activeModal === "services-today" && "Services Today"}
-                {activeModal === "missed-services" && "Missed Services"}
-                {activeModal === "low-stock" && "Low Stock Items"}
-                {activeModal === "expiring-contracts" && "Expiring Contracts"}
-              </DialogTitle>
+              <div className="flex items-center justify-between pr-8">
+                <DialogTitle>
+                  {activeModal === "services-today" && "Services Today"}
+                  {activeModal === "missed-services" && "Missed Services"}
+                  {activeModal === "low-stock" && "Low Stock Items"}
+                  {activeModal === "expiring-contracts" && "Expiring Contracts"}
+                </DialogTitle>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={copyModalContent}
+                  className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                  title="Copy to clipboard"
+                >
+                  {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
+                </Button>
+              </div>
             </DialogHeader>
             <div className="mt-4 overflow-x-auto overflow-y-auto flex-1">
               {activeModal === "services-today" && (
