@@ -173,9 +173,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   };
 
   // Fire-and-forget Google Calendar sync (never throws — failures are logged only)
+  // Uses service.id % 40 as a stable slot so the same service always appears
+  // at the same time of day regardless of when the sync fires.
   const fireCalendarSync = (serviceId: number, service: any, clientName: string, teamName: string) => {
     if (!isGoogleCalendarConfigured()) return;
-    syncServiceToCalendar(service, clientName, teamName, storage).catch(() => {});
+    const slotIndex = serviceId % 40;
+    syncServiceToCalendar(service, clientName, teamName, storage, slotIndex).catch(() => {});
   };
 
   const fireCalendarRemove = (serviceId: number) => {
@@ -1571,16 +1574,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allServices = await storage.getServices();
       const scheduledServices = (allServices as any[]).filter((s: any) => s.status === 'scheduled');
 
-      res.json({ message: `Starting sync for ${scheduledServices.length} scheduled services. This runs in the background.` });
+      // Sort alphabetically by client name so slots are consistent and predictable.
+      // Each service keeps the same slot index across all its occurrence dates.
+      const sorted = [...scheduledServices].sort((a, b) => {
+        const an = (a.client?.name || `Client ${a.clientId}`).toLowerCase();
+        const bn = (b.client?.name || `Client ${b.clientId}`).toLowerCase();
+        return an < bn ? -1 : an > bn ? 1 : a.id - b.id;
+      });
+
+      res.json({ message: `Starting sync for ${sorted.length} scheduled services. This runs in the background.` });
 
       (async () => {
         let synced = 0;
         let failed = 0;
-        for (const svc of scheduledServices) {
+        for (let i = 0; i < sorted.length; i++) {
+          const svc = sorted[i];
           try {
             const clientName = (svc as any).client?.name || `Client ${svc.clientId}`;
             const teamName = (svc as any).team?.name || 'Unassigned';
-            await syncServiceToCalendar(svc, clientName, teamName, storage);
+            await syncServiceToCalendar(svc, clientName, teamName, storage, i);
             synced++;
           } catch {
             failed++;

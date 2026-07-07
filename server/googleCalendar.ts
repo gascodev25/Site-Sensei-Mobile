@@ -3,6 +3,9 @@ import { generateOccurrences } from '@shared/recurrence';
 import type { Service } from '@shared/schema';
 
 const SAST_OFFSET_MS = 2 * 60 * 60 * 1000; // UTC+2
+const BASE_HOUR = 8; // events start at 08:00 SAST
+const SLOT_MINUTES = 15;
+const MAX_SLOTS = 40; // 08:00 – 17:45
 
 function toSASTDateStr(d: Date): string {
   const sast = new Date(d.getTime() + SAST_OFFSET_MS);
@@ -12,10 +15,19 @@ function toSASTDateStr(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function nextDateStr(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const next = new Date(Date.UTC(y, m - 1, d + 1));
-  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+function slotToDateTimes(dateStr: string, slotIndex: number): { start: string; end: string } {
+  const slot = slotIndex % MAX_SLOTS;
+  const startMins = BASE_HOUR * 60 + slot * SLOT_MINUTES;
+  const endMins = startMins + SLOT_MINUTES;
+  const fmt = (mins: number) => {
+    const h = String(Math.floor(mins / 60)).padStart(2, '0');
+    const m = String(mins % 60).padStart(2, '0');
+    return `${h}:${m}:00`;
+  };
+  return {
+    start: `${dateStr}T${fmt(startMins)}+02:00`,
+    end:   `${dateStr}T${fmt(endMins)}+02:00`,
+  };
 }
 
 function getCalendarClient() {
@@ -43,7 +55,8 @@ function formatEventTitle(service: Service, clientName: string, isCompleted = fa
   const typeLabel = service.type === 'service_contract' ? 'Service'
     : service.type === 'installation' ? 'Installation'
     : 'Service';
-  const base = tag ? `${clientName} — ${tag} ${typeLabel}` : `${clientName} — ${typeLabel}`;
+  const parts = [clientName, tag, typeLabel].filter(Boolean);
+  const base = parts.join(' · ');
   return isCompleted ? `✓ ${base}` : base;
 }
 
@@ -89,16 +102,18 @@ async function createCalendarEvent(
   clientName: string,
   teamName: string,
   dateStr: string,
-  isCompleted = false
+  isCompleted = false,
+  slotIndex = 0
 ): Promise<string | null> {
   try {
+    const { start, end } = slotToDateTimes(dateStr, slotIndex);
     const response = await calendar.events.insert({
       calendarId,
       requestBody: {
         summary: formatEventTitle(service, clientName, isCompleted),
         description: formatEventDescription(service, teamName),
-        start: { date: dateStr },
-        end: { date: nextDateStr(dateStr) },
+        start: { dateTime: start, timeZone: 'Africa/Johannesburg' },
+        end:   { dateTime: end,   timeZone: 'Africa/Johannesburg' },
       },
     });
     return response.data.id || null;
@@ -127,20 +142,22 @@ export async function updateCalendarEventById(
   clientName: string,
   teamName: string,
   dateStr: string,
-  isCompleted = false
+  isCompleted = false,
+  slotIndex = 0
 ): Promise<void> {
   const calendar = getCalendarClient();
   const calendarId = getCalendarId();
   if (!calendar || !calendarId) return;
   try {
+    const { start, end } = slotToDateTimes(dateStr, slotIndex);
     await calendar.events.update({
       calendarId,
       eventId: googleEventId,
       requestBody: {
         summary: formatEventTitle(service, clientName, isCompleted),
         description: formatEventDescription(service, teamName),
-        start: { date: dateStr },
-        end: { date: nextDateStr(dateStr) },
+        start: { dateTime: start, timeZone: 'Africa/Johannesburg' },
+        end:   { dateTime: end,   timeZone: 'Africa/Johannesburg' },
       },
     });
   } catch (err) {
@@ -158,7 +175,8 @@ export async function syncServiceToCalendar(
   service: Service,
   clientName: string,
   teamName: string,
-  gcalStorage: GCalStorage
+  gcalStorage: GCalStorage,
+  slotIndex = 0
 ): Promise<void> {
   try {
     const calendar = getCalendarClient();
@@ -181,13 +199,13 @@ export async function syncServiceToCalendar(
     for (const dateStr of occurrenceDates) {
       const isCompleted = completedSet.has(dateStr);
       const googleEventId = await createCalendarEvent(
-        calendar, calendarId, service, clientName, teamName, dateStr, isCompleted
+        calendar, calendarId, service, clientName, teamName, dateStr, isCompleted, slotIndex
       );
       if (googleEventId) {
         await gcalStorage.saveGoogleCalendarEvent(service.id, dateStr, googleEventId);
       }
     }
-    console.log(`[GoogleCalendar] Synced service ${service.id} — ${occurrenceDates.length} event(s)`);
+    console.log(`[GoogleCalendar] Synced service ${service.id} (slot ${slotIndex}) — ${occurrenceDates.length} event(s)`);
   } catch (err) {
     console.error(`[GoogleCalendar] syncServiceToCalendar failed for service ${service.id}:`, err);
   }
