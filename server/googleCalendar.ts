@@ -12,6 +12,12 @@ function toSASTDateStr(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function nextDateStr(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
 function getCalendarClient() {
   const credStr = process.env.GOOGLE_CALENDAR_CREDENTIALS;
   if (!credStr) return null;
@@ -92,7 +98,7 @@ async function createCalendarEvent(
         summary: formatEventTitle(service, clientName, isCompleted),
         description: formatEventDescription(service, teamName),
         start: { date: dateStr },
-        end: { date: dateStr },
+        end: { date: nextDateStr(dateStr) },
       },
     });
     return response.data.id || null;
@@ -134,7 +140,7 @@ export async function updateCalendarEventById(
         summary: formatEventTitle(service, clientName, isCompleted),
         description: formatEventDescription(service, teamName),
         start: { date: dateStr },
-        end: { date: dateStr },
+        end: { date: nextDateStr(dateStr) },
       },
     });
   } catch (err) {
