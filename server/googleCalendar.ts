@@ -206,5 +206,9 @@ export async function removeServiceFromCalendar(
 }
 
 export function isGoogleCalendarConfigured(): boolean {
-  return !!(process.env.GOOGLE_CALENDAR_CREDENTIALS && process.env.GOOGLE_CALENDAR_ID);
+  return !!(
+    process.env.GOOGLE_CALENDAR_CREDENTIALS &&
+    process.env.GOOGLE_CALENDAR_ID &&
+    process.env.GOOGLE_CALENDAR_SYNC_ENABLED === 'true'
+  );
 }

@@ -1547,7 +1547,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Google Calendar routes
   app.get('/api/google-calendar/status', isAuthenticated, async (req, res) => {
-    res.json({ configured: isGoogleCalendarConfigured() });
+    const hasCredentials = !!(process.env.GOOGLE_CALENDAR_CREDENTIALS && process.env.GOOGLE_CALENDAR_ID);
+    const syncEnabled = process.env.GOOGLE_CALENDAR_SYNC_ENABLED === 'true';
+    res.json({
+      configured: isGoogleCalendarConfigured(),
+      hasCredentials,
+      syncEnabled,
+    });
   });
 
   app.post('/api/google-calendar/sync-all', isAuthenticated, async (req, res) => {
@@ -1559,7 +1565,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       if (!isGoogleCalendarConfigured()) {
-        return res.status(503).json({ message: "Google Calendar is not configured. Set GOOGLE_CALENDAR_CREDENTIALS and GOOGLE_CALENDAR_ID secrets." });
+        return res.status(503).json({ message: "Google Calendar sync is not enabled. Set GOOGLE_CALENDAR_CREDENTIALS, GOOGLE_CALENDAR_ID, and GOOGLE_CALENDAR_SYNC_ENABLED=true." });
       }
 
       const allServices = await storage.getServices();

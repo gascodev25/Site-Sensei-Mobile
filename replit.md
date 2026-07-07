@@ -26,9 +26,12 @@ The system is built as a full-stack web application using modern technologies in
 
 The app automatically syncs scheduled services to the **'Hygiene & Pest Control'** Google Calendar in your Google Workspace. Changes made in the app (create, edit, delete, complete) are pushed to the calendar within seconds. The calendar is view-only for staff.
 
-**Required Replit Secrets:**
+**Required Replit Secrets (credentials only — do NOT add GOOGLE_CALENDAR_SYNC_ENABLED here):**
 - `GOOGLE_CALENDAR_CREDENTIALS` — The full contents of the Service Account JSON key file (copied as a single-line string)
 - `GOOGLE_CALENDAR_ID` — The calendar ID from Google Calendar settings (e.g. `c_7dc3a955e905851953afc...@group.calendar.google.com`)
+
+**Required on ITEX production server only** (`/opt/sitesensei/.env`):
+- `GOOGLE_CALENDAR_SYNC_ENABLED=true` — Activates live calendar sync. **Only set this on ITEX, never in Replit dev.** Both environments share the same database; if both synced simultaneously they would create duplicate calendar events.
 
 **One-time Google setup steps:**
 1. Go to [Google Cloud Console](https://console.cloud.google.com) → create or select a project
@@ -38,14 +41,15 @@ The app automatically syncs scheduled services to the **'Hygiene & Pest Control'
 5. In Google Calendar, open **'Hygiene & Pest Control'** settings → **Share with specific people** → add the service account email (ends in `@...iam.gserviceaccount.com`) with **"Make changes to events"** permission
 6. Paste the JSON file contents into the `GOOGLE_CALENDAR_CREDENTIALS` Replit secret
 7. Paste the Calendar ID into the `GOOGLE_CALENDAR_ID` Replit secret
+8. Add `GOOGLE_CALENDAR_SYNC_ENABLED=true` to `/opt/sitesensei/.env` on the ITEX server
 
-**Initial sync** (run once after setup, superuser/manager only):
+**Initial sync** (run once after setup on ITEX, superuser/manager only):
 ```
 POST /api/google-calendar/sync-all
 ```
 This populates the calendar with all existing scheduled services.
 
-**If credentials are not configured**, the app continues to work normally — calendar sync is silently skipped.
+**If sync is not enabled**, the app continues to work normally — calendar sync is silently skipped.
 
 ## Recent Changes
 
