@@ -1,6 +1,7 @@
 import { sql, relations } from "drizzle-orm";
 import {
   index,
+  uniqueIndex,
   jsonb,
   pgTable,
   timestamp,
@@ -210,7 +211,11 @@ export const googleCalendarEventIds = pgTable("google_calendar_event_ids", {
   serviceId: integer("service_id").references(() => services.id).notNull(),
   occurrenceDate: varchar("occurrence_date", { length: 20 }), // YYYY-MM-DD for recurring occurrences, null for once-off
   googleEventId: varchar("google_event_id", { length: 512 }).notNull(),
-});
+  slotIndex: integer("slot_index").default(0).notNull(), // position within the day (0 = 08:00, 1 = 08:15, ...)
+}, (table) => [
+  // One calendar event per service per day — prevents duplicate mapping rows under race conditions
+  uniqueIndex("gcal_service_date_unique").on(table.serviceId, table.occurrenceDate),
+]);
 
 // Audit Log
 export const auditLog = pgTable("audit_log", {

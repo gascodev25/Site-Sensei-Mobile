@@ -169,9 +169,12 @@ export interface IStorage {
   returnStockItem(id: number): Promise<any>;
 
   // Google Calendar event ID tracking
-  getGoogleCalendarEvents(serviceId: number): Promise<{ id: number; serviceId: number; occurrenceDate: string | null; googleEventId: string }[]>;
-  saveGoogleCalendarEvent(serviceId: number, occurrenceDate: string | null, googleEventId: string): Promise<void>;
+  getGoogleCalendarEvents(serviceId: number): Promise<{ id: number; serviceId: number; occurrenceDate: string | null; googleEventId: string; slotIndex: number }[]>;
+  getGoogleCalendarEventsByDate(occurrenceDate: string): Promise<{ id: number; serviceId: number; googleEventId: string; slotIndex: number; clientName: string }[]>;
+  saveGoogleCalendarEvent(serviceId: number, occurrenceDate: string | null, googleEventId: string, slotIndex: number): Promise<void>;
   deleteGoogleCalendarEvents(serviceId: number): Promise<void>;
+  deleteAllGoogleCalendarEvents(): Promise<void>;
+  updateGoogleCalendarEventSlot(id: number, slotIndex: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2169,12 +2172,41 @@ export class DatabaseStorage implements IStorage {
       .where(eq(googleCalendarEventIds.serviceId, serviceId));
   }
 
-  async saveGoogleCalendarEvent(serviceId: number, occurrenceDate: string | null, googleEventId: string) {
-    await db.insert(googleCalendarEventIds).values({ serviceId, occurrenceDate, googleEventId });
+  async getGoogleCalendarEventsByDate(occurrenceDate: string) {
+    return await db
+      .select({
+        id: googleCalendarEventIds.id,
+        serviceId: googleCalendarEventIds.serviceId,
+        googleEventId: googleCalendarEventIds.googleEventId,
+        slotIndex: googleCalendarEventIds.slotIndex,
+        clientName: clients.name,
+      })
+      .from(googleCalendarEventIds)
+      .innerJoin(services, eq(googleCalendarEventIds.serviceId, services.id))
+      .innerJoin(clients, eq(services.clientId, clients.id))
+      .where(eq(googleCalendarEventIds.occurrenceDate, occurrenceDate));
+  }
+
+  async saveGoogleCalendarEvent(serviceId: number, occurrenceDate: string | null, googleEventId: string, slotIndex: number) {
+    await db
+      .insert(googleCalendarEventIds)
+      .values({ serviceId, occurrenceDate, googleEventId, slotIndex })
+      .onConflictDoUpdate({
+        target: [googleCalendarEventIds.serviceId, googleCalendarEventIds.occurrenceDate],
+        set: { googleEventId, slotIndex },
+      });
   }
 
   async deleteGoogleCalendarEvents(serviceId: number) {
     await db.delete(googleCalendarEventIds).where(eq(googleCalendarEventIds.serviceId, serviceId));
+  }
+
+  async deleteAllGoogleCalendarEvents() {
+    await db.delete(googleCalendarEventIds);
+  }
+
+  async updateGoogleCalendarEventSlot(id: number, slotIndex: number) {
+    await db.update(googleCalendarEventIds).set({ slotIndex }).where(eq(googleCalendarEventIds.id, id));
   }
 }
 

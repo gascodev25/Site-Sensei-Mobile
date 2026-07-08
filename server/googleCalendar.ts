@@ -16,7 +16,9 @@ function toSASTDateStr(d: Date): string {
 }
 
 function slotToDateTimes(dateStr: string, slotIndex: number): { start: string; end: string } {
-  const slot = slotIndex % MAX_SLOTS;
+  // No wrapping: if a day ever has more than MAX_SLOTS services, the extra
+  // events continue past 17:45 rather than overlapping earlier slots.
+  const slot = slotIndex;
   const startMins = BASE_HOUR * 60 + slot * SLOT_MINUTES;
   const endMins = startMins + SLOT_MINUTES;
   const fmt = (mins: number) => {
@@ -114,6 +116,9 @@ async function createCalendarEvent(
         description: formatEventDescription(service, teamName),
         start: { dateTime: start, timeZone: 'Africa/Johannesburg' },
         end:   { dateTime: end,   timeZone: 'Africa/Johannesburg' },
+        extendedProperties: {
+          private: { acgServiceId: String(service.id), acgDate: dateStr },
+        },
       },
     });
     return response.data.id || null;
@@ -166,17 +171,108 @@ export async function updateCalendarEventById(
 }
 
 export interface GCalStorage {
-  getGoogleCalendarEvents(serviceId: number): Promise<{ id: number; serviceId: number; occurrenceDate: string | null; googleEventId: string }[]>;
-  saveGoogleCalendarEvent(serviceId: number, occurrenceDate: string | null, googleEventId: string): Promise<void>;
+  getGoogleCalendarEvents(serviceId: number): Promise<{ id: number; serviceId: number; occurrenceDate: string | null; googleEventId: string; slotIndex: number }[]>;
+  getGoogleCalendarEventsByDate(occurrenceDate: string): Promise<{ id: number; serviceId: number; googleEventId: string; slotIndex: number; clientName: string }[]>;
+  saveGoogleCalendarEvent(serviceId: number, occurrenceDate: string | null, googleEventId: string, slotIndex: number): Promise<void>;
   deleteGoogleCalendarEvents(serviceId: number): Promise<void>;
+  deleteAllGoogleCalendarEvents(): Promise<void>;
+  updateGoogleCalendarEventSlot(id: number, slotIndex: number): Promise<void>;
 }
 
-export async function syncServiceToCalendar(
+// Serialize all calendar mutations through a single in-process queue so
+// concurrent fire-and-forget syncs can't interleave (which would reintroduce
+// duplicates or corrupt slot assignments).
+let syncQueue: Promise<unknown> = Promise.resolve();
+let fullSyncInProgress = false;
+
+function enqueueSync<T>(fn: () => Promise<T>): Promise<T> {
+  const run = syncQueue.then(fn, fn);
+  syncQueue = run.catch(() => {});
+  return run;
+}
+
+export function isFullSyncInProgress(): boolean {
+  return fullSyncInProgress;
+}
+
+// Delete any calendar events tagged with this service ID that we don't know about
+// (orphans from interrupted syncs) — prevents duplicates.
+async function deleteTaggedOrphans(
+  calendar: any,
+  calendarId: string,
+  serviceId: number,
+  knownEventIds: Set<string>
+): Promise<void> {
+  try {
+    let pageToken: string | undefined;
+    do {
+      const res = await calendar.events.list({
+        calendarId,
+        privateExtendedProperty: [`acgServiceId=${serviceId}`],
+        maxResults: 250,
+        pageToken,
+        showDeleted: false,
+      });
+      for (const ev of res.data.items || []) {
+        if (ev.id && !knownEventIds.has(ev.id)) {
+          await deleteCalendarEventById(ev.id);
+        }
+      }
+      pageToken = res.data.nextPageToken || undefined;
+    } while (pageToken);
+  } catch (err) {
+    console.error(`[GoogleCalendar] Orphan cleanup failed for service ${serviceId}:`, err);
+  }
+}
+
+// Re-pack a day's events into contiguous 15-min slots starting at 08:00,
+// sorted A–Z by client name. Only patches events whose slot changed.
+async function resequenceDate(
+  calendar: any,
+  calendarId: string,
+  dateStr: string,
+  gcalStorage: GCalStorage
+): Promise<void> {
+  const rows = await gcalStorage.getGoogleCalendarEventsByDate(dateStr);
+  rows.sort((a, b) => {
+    const an = a.clientName.toLowerCase();
+    const bn = b.clientName.toLowerCase();
+    return an < bn ? -1 : an > bn ? 1 : a.serviceId - b.serviceId;
+  });
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (row.slotIndex === i) continue;
+    const { start, end } = slotToDateTimes(dateStr, i);
+    try {
+      await calendar.events.patch({
+        calendarId,
+        eventId: row.googleEventId,
+        requestBody: {
+          start: { dateTime: start, timeZone: 'Africa/Johannesburg' },
+          end:   { dateTime: end,   timeZone: 'Africa/Johannesburg' },
+        },
+      });
+      await gcalStorage.updateGoogleCalendarEventSlot(row.id, i);
+    } catch (err) {
+      console.error(`[GoogleCalendar] Failed to resequence event on ${dateStr}:`, err);
+    }
+  }
+}
+
+export function syncServiceToCalendar(
   service: Service,
   clientName: string,
   teamName: string,
-  gcalStorage: GCalStorage,
-  slotIndex = 0
+  gcalStorage: GCalStorage
+): Promise<void> {
+  return enqueueSync(() => doSyncServiceToCalendar(service, clientName, teamName, gcalStorage));
+}
+
+async function doSyncServiceToCalendar(
+  service: Service,
+  clientName: string,
+  teamName: string,
+  gcalStorage: GCalStorage
 ): Promise<void> {
   try {
     const calendar = getCalendarClient();
@@ -184,34 +280,54 @@ export async function syncServiceToCalendar(
     if (!calendar || !calendarId) return;
 
     const existing = await gcalStorage.getGoogleCalendarEvents(service.id);
-    await Promise.all(existing.map(e => deleteCalendarEventById(e.googleEventId)));
+    const oldDates = existing.map(e => e.occurrenceDate).filter((d): d is string => !!d);
+    const knownIds = new Set(existing.map(e => e.googleEventId));
+    for (const e of existing) {
+      await deleteCalendarEventById(e.googleEventId);
+    }
     await gcalStorage.deleteGoogleCalendarEvents(service.id);
+    // Duplicate check: remove any tagged events left behind by interrupted syncs
+    await deleteTaggedOrphans(calendar, calendarId, service.id, knownIds);
 
-    if (service.status === 'missed') return;
-
-    const occurrenceDates = getUpcomingOccurrenceDates(service);
-    if (occurrenceDates.length === 0) return;
-
-    const completedSet = new Set(
-      ((service.completedDates as string[]) || []).map(d => d.substring(0, 10))
-    );
-
-    for (const dateStr of occurrenceDates) {
-      const isCompleted = completedSet.has(dateStr);
-      const googleEventId = await createCalendarEvent(
-        calendar, calendarId, service, clientName, teamName, dateStr, isCompleted, slotIndex
+    let newDates: string[] = [];
+    if (service.status !== 'missed') {
+      newDates = getUpcomingOccurrenceDates(service);
+      const completedSet = new Set(
+        ((service.completedDates as string[]) || []).map(d => d.substring(0, 10))
       );
-      if (googleEventId) {
-        await gcalStorage.saveGoogleCalendarEvent(service.id, dateStr, googleEventId);
+      for (const dateStr of newDates) {
+        // Append at the end of the day; resequenceDate below fixes ordering
+        const onDate = await gcalStorage.getGoogleCalendarEventsByDate(dateStr);
+        const slot = onDate.length;
+        const isCompleted = completedSet.has(dateStr);
+        const googleEventId = await createCalendarEvent(
+          calendar, calendarId, service, clientName, teamName, dateStr, isCompleted, slot
+        );
+        if (googleEventId) {
+          await gcalStorage.saveGoogleCalendarEvent(service.id, dateStr, googleEventId, slot);
+        }
       }
     }
-    console.log(`[GoogleCalendar] Synced service ${service.id} (slot ${slotIndex}) — ${occurrenceDates.length} event(s)`);
+
+    // Re-pack every affected day so events stack contiguously from 08:00
+    const affectedDates = Array.from(new Set([...oldDates, ...newDates]));
+    for (const dateStr of affectedDates) {
+      await resequenceDate(calendar, calendarId, dateStr, gcalStorage);
+    }
+    console.log(`[GoogleCalendar] Synced service ${service.id} — ${newDates.length} event(s), ${affectedDates.length} day(s) resequenced`);
   } catch (err) {
     console.error(`[GoogleCalendar] syncServiceToCalendar failed for service ${service.id}:`, err);
   }
 }
 
-export async function removeServiceFromCalendar(
+export function removeServiceFromCalendar(
+  serviceId: number,
+  gcalStorage: GCalStorage
+): Promise<void> {
+  return enqueueSync(() => doRemoveServiceFromCalendar(serviceId, gcalStorage));
+}
+
+async function doRemoveServiceFromCalendar(
   serviceId: number,
   gcalStorage: GCalStorage
 ): Promise<void> {
@@ -221,12 +337,115 @@ export async function removeServiceFromCalendar(
     if (!calendar || !calendarId) return;
 
     const existing = await gcalStorage.getGoogleCalendarEvents(serviceId);
-    await Promise.all(existing.map(e => deleteCalendarEventById(e.googleEventId)));
+    const affectedDates = Array.from(new Set(existing.map(e => e.occurrenceDate).filter((d): d is string => !!d)));
+    const knownIds = new Set(existing.map(e => e.googleEventId));
+    for (const e of existing) {
+      await deleteCalendarEventById(e.googleEventId);
+    }
     await gcalStorage.deleteGoogleCalendarEvents(serviceId);
+    await deleteTaggedOrphans(calendar, calendarId, serviceId, knownIds);
+
+    // Close up the gaps left on each affected day
+    for (const dateStr of affectedDates) {
+      await resequenceDate(calendar, calendarId, dateStr, gcalStorage);
+    }
     console.log(`[GoogleCalendar] Removed ${existing.length} event(s) for service ${serviceId}`);
   } catch (err) {
     console.error(`[GoogleCalendar] removeServiceFromCalendar failed for service ${serviceId}:`, err);
   }
+}
+
+// Full re-sync: wipes the entire calendar (removes duplicates/orphans), then
+// rebuilds day by day with contiguous 15-min slots sorted A–Z by client.
+export function syncAllServicesToCalendar(
+  items: Array<{ service: Service; clientName: string; teamName: string }>,
+  gcalStorage: GCalStorage
+): Promise<{ wiped: number; created: number; days: number }> {
+  if (fullSyncInProgress) {
+    return Promise.reject(new Error('A full calendar sync is already in progress'));
+  }
+  fullSyncInProgress = true;
+  return enqueueSync(() =>
+    doSyncAllServicesToCalendar(items, gcalStorage).finally(() => {
+      fullSyncInProgress = false;
+    })
+  );
+}
+
+async function doSyncAllServicesToCalendar(
+  items: Array<{ service: Service; clientName: string; teamName: string }>,
+  gcalStorage: GCalStorage
+): Promise<{ wiped: number; created: number; days: number }> {
+  const calendar = getCalendarClient();
+  const calendarId = getCalendarId();
+  if (!calendar || !calendarId) return { wiped: 0, created: 0, days: 0 };
+
+  // 1. Collect every event currently in the calendar, then delete them all
+  const allEventIds: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const res = await calendar.events.list({
+      calendarId,
+      maxResults: 2500,
+      pageToken,
+      showDeleted: false,
+      singleEvents: true,
+    });
+    for (const ev of res.data.items || []) {
+      if (ev.id) allEventIds.push(ev.id);
+    }
+    pageToken = res.data.nextPageToken || undefined;
+  } while (pageToken);
+
+  let wiped = 0;
+  for (const id of allEventIds) {
+    await deleteCalendarEventById(id);
+    wiped++;
+    if (wiped % 50 === 0) {
+      console.log(`[GoogleCalendar] Wiped ${wiped}/${allEventIds.length} old events`);
+      await new Promise(r => setTimeout(r, 200));
+    }
+  }
+  await gcalStorage.deleteAllGoogleCalendarEvents();
+  console.log(`[GoogleCalendar] Calendar wiped: ${wiped} events removed`);
+
+  // 2. Build map of date -> occurrences
+  const dayMap = new Map<string, Array<{ service: Service; clientName: string; teamName: string; isCompleted: boolean }>>();
+  for (const { service, clientName, teamName } of items) {
+    const completedSet = new Set(
+      ((service.completedDates as string[]) || []).map(d => d.substring(0, 10))
+    );
+    for (const dateStr of getUpcomingOccurrenceDates(service)) {
+      if (!dayMap.has(dateStr)) dayMap.set(dateStr, []);
+      dayMap.get(dateStr)!.push({ service, clientName, teamName, isCompleted: completedSet.has(dateStr) });
+    }
+  }
+
+  // 3. Create events day by day, A–Z, contiguous slots from 08:00
+  let created = 0;
+  const dates = Array.from(dayMap.keys()).sort();
+  for (const dateStr of dates) {
+    const entries = dayMap.get(dateStr)!;
+    entries.sort((a, b) => {
+      const an = a.clientName.toLowerCase();
+      const bn = b.clientName.toLowerCase();
+      return an < bn ? -1 : an > bn ? 1 : a.service.id - b.service.id;
+    });
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const googleEventId = await createCalendarEvent(
+        calendar, calendarId, e.service, e.clientName, e.teamName, dateStr, e.isCompleted, i
+      );
+      if (googleEventId) {
+        await gcalStorage.saveGoogleCalendarEvent(e.service.id, dateStr, googleEventId, i);
+        created++;
+      }
+    }
+    console.log(`[GoogleCalendar] ${dateStr}: ${entries.length} events created`);
+    await new Promise(r => setTimeout(r, 100));
+  }
+
+  return { wiped, created, days: dates.length };
 }
 
 export function isGoogleCalendarConfigured(): boolean {

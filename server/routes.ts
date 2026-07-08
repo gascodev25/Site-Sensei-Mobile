@@ -20,7 +20,9 @@ import { generateOccurrences } from "@shared/recurrence";
 import { z } from "zod";
 import {
   syncServiceToCalendar,
+  syncAllServicesToCalendar,
   removeServiceFromCalendar,
+  isFullSyncInProgress,
   isGoogleCalendarConfigured,
   getUpcomingOccurrenceDates,
 } from "./googleCalendar";
@@ -173,12 +175,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   };
 
   // Fire-and-forget Google Calendar sync (never throws — failures are logged only)
-  // Uses service.id % 40 as a stable slot so the same service always appears
-  // at the same time of day regardless of when the sync fires.
+  // Slots are assigned per day: events stack contiguously from 08:00 in 15-min
+  // blocks, sorted A–Z by client. Affected days are re-packed automatically.
   const fireCalendarSync = (serviceId: number, service: any, clientName: string, teamName: string) => {
     if (!isGoogleCalendarConfigured()) return;
-    const slotIndex = serviceId % 40;
-    syncServiceToCalendar(service, clientName, teamName, storage, slotIndex).catch(() => {});
+    syncServiceToCalendar(service, clientName, teamName, storage).catch(() => {});
   };
 
   const fireCalendarRemove = (serviceId: number) => {
@@ -1571,38 +1572,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(503).json({ message: "Google Calendar sync is not enabled. Set GOOGLE_CALENDAR_CREDENTIALS, GOOGLE_CALENDAR_ID, and GOOGLE_CALENDAR_SYNC_ENABLED=true." });
       }
 
+      if (isFullSyncInProgress()) {
+        return res.status(409).json({ message: "A full calendar sync is already running. Please wait for it to finish." });
+      }
+
       const allServices = await storage.getServices();
       const scheduledServices = (allServices as any[]).filter((s: any) => s.status === 'scheduled');
 
-      // Sort alphabetically by client name so slots are consistent and predictable.
-      // Each service keeps the same slot index across all its occurrence dates.
-      const sorted = [...scheduledServices].sort((a, b) => {
-        const an = (a.client?.name || `Client ${a.clientId}`).toLowerCase();
-        const bn = (b.client?.name || `Client ${b.clientId}`).toLowerCase();
-        return an < bn ? -1 : an > bn ? 1 : a.id - b.id;
-      });
+      const items = scheduledServices.map((svc: any) => ({
+        service: svc,
+        clientName: svc.client?.name || `Client ${svc.clientId}`,
+        teamName: svc.team?.name || 'Unassigned',
+      }));
 
-      res.json({ message: `Starting sync for ${sorted.length} scheduled services. This runs in the background.` });
+      res.json({ message: `Starting full re-sync for ${items.length} scheduled services. This wipes the calendar and rebuilds it — runs in the background.` });
 
       (async () => {
-        let synced = 0;
-        let failed = 0;
-        for (let i = 0; i < sorted.length; i++) {
-          const svc = sorted[i];
-          try {
-            const clientName = (svc as any).client?.name || `Client ${svc.clientId}`;
-            const teamName = (svc as any).team?.name || 'Unassigned';
-            await syncServiceToCalendar(svc, clientName, teamName, storage, i);
-            synced++;
-          } catch {
-            failed++;
-          }
-          // Small pause every 20 services to keep memory usage stable
-          if (i > 0 && i % 20 === 0) {
-            await new Promise(r => setTimeout(r, 200));
-          }
+        try {
+          const result = await syncAllServicesToCalendar(items, storage);
+          console.log(`[GoogleCalendar] sync-all complete: wiped ${result.wiped}, created ${result.created} events across ${result.days} days`);
+        } catch (err) {
+          console.error('[GoogleCalendar] sync-all failed:', err);
         }
-        console.log(`[GoogleCalendar] sync-all complete: ${synced} synced, ${failed} failed`);
       })();
     } catch (error) {
       console.error("Error in sync-all:", error);

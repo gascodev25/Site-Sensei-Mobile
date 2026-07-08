@@ -21,6 +21,15 @@ The `getUpcomingOccurrenceDates` range was changed from 365 days to **90 days** 
 
 **Why:** 365 days × weekly services = 52 events/service × 342 services = ~17,000 API calls. At ~100ms/call that is 28 minutes — long enough for PM2 to restart and kill it.
 
+## Duplicates & gaps (July 2026 lesson)
+
+- **Never clear the `google_calendar_event_ids` table without deleting the actual calendar events first** — orphaned events accumulate as duplicates (found 3,828 events when only ~1,537 should exist).
+- **Slots must be assigned per day, not per service.** Global slot indices (`serviceId % 40` or position in a sorted all-services list) create gaps and overlaps because only a subset of services occur on any given day. Correct approach: build a date→occurrences map, sort each day A–Z by client, assign contiguous slots 0..n (08:00 + slot×15min).
+- Events are now tagged with `extendedProperties.private.acgServiceId` so orphans can be found and deleted via `events.list({privateExtendedProperty})` during incremental syncs.
+- `slot_index` column added to `google_calendar_event_ids`; incremental syncs re-pack affected days (`resequenceDate`) patching only events whose slot changed.
+- Full re-sync now wipes the entire calendar first (safe — calendar is app-managed, view-only for staff).
+- Google Calendar API deletes run ~1/sec sequentially; wiping thousands of events takes ~30-60 min. Run via nohup standalone script.
+
 ## GCP requirements (one-time per project)
 - Enable Google Calendar API at `console.developers.google.com/apis/api/calendar-json.googleapis.com`
 - Add service account email to calendar with **"Make changes to events"** permission
