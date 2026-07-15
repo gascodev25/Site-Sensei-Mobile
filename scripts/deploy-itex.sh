@@ -86,6 +86,7 @@ echo "=== Uploading to server ==="
 scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no /tmp/sitesensei_deploy.tar.gz ubuntu@154.65.101.96:/opt/sitesensei/deploy.tar.gz
 scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no /tmp/itex_server_env ubuntu@154.65.101.96:/tmp/itex_server_env
 scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no /tmp/google_all_deps.tar.gz ubuntu@154.65.101.96:/tmp/google_all_deps.tar.gz
+scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no scripts/db-backup.sh ubuntu@154.65.101.96:/tmp/db-backup.sh
 
 echo "=== Deploying on server ==="
 ssh -i ~/.ssh/itex_key -o StrictHostKeyChecking=no ubuntu@154.65.101.96 '
@@ -102,6 +103,38 @@ ssh -i ~/.ssh/itex_key -o StrictHostKeyChecking=no ubuntu@154.65.101.96 '
   sleep 6
   sudo pm2 status
   curl -s -o /dev/null -w "HTTP: %{http_code}\n" http://localhost:3000/
+'
+
+echo "=== Setting up nightly backup ==="
+ssh -i ~/.ssh/itex_key -o StrictHostKeyChecking=no ubuntu@154.65.101.96 '
+  # Install postgresql-client if pg_dump is not already available
+  if ! command -v pg_dump &>/dev/null; then
+    echo "Installing postgresql-client..."
+    sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+  else
+    echo "pg_dump already installed: $(pg_dump --version)"
+  fi
+
+  # Deploy backup script
+  sudo mkdir -p /opt/sitesensei/scripts
+  sudo mkdir -p /opt/sitesensei/backups
+  sudo cp /tmp/db-backup.sh /opt/sitesensei/scripts/db-backup.sh
+  sudo chmod +x /opt/sitesensei/scripts/db-backup.sh
+  rm /tmp/db-backup.sh
+  echo "Backup script installed at /opt/sitesensei/scripts/db-backup.sh"
+
+  # Register cron job at 23:00 SAST (21:00 UTC) — idempotent via grep-then-add
+  CRON_JOB="0 21 * * * /bin/bash /opt/sitesensei/scripts/db-backup.sh >> /opt/sitesensei/backups/backup.log 2>&1"
+  if sudo crontab -l 2>/dev/null | grep -qF "db-backup.sh"; then
+    echo "Cron job already registered"
+  else
+    ( sudo crontab -l 2>/dev/null; echo "$CRON_JOB" ) | sudo crontab -
+    echo "Cron job registered: $CRON_JOB"
+  fi
+
+  echo "--- Backup setup complete ---"
+  echo "Run manually: sudo bash /opt/sitesensei/scripts/db-backup.sh"
+  echo "Logs: tail -f /opt/sitesensei/backups/backup.log"
 '
 
 # Clean up temp files
