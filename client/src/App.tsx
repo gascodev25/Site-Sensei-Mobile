@@ -16,6 +16,7 @@ import Reports from "@/pages/Reports";
 import Warehouse from "@/pages/Warehouse";
 import Users from "@/pages/Users";
 import Invoicing from "@/pages/Invoicing";
+import Settings from "@/pages/Settings";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -39,6 +40,7 @@ function Router() {
           <Route path="/reports" component={Reports} />
           <Route path="/users" component={Users} />
           <Route path="/invoicing" component={Invoicing} />
+          <Route path="/settings" component={Settings} />
         </>
       )}
       <Route component={NotFound} />

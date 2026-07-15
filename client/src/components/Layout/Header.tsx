@@ -9,6 +9,7 @@ export default function Header() {
 
   const userRoles = user?.roles || '';
   const canManageUsers = userRoles.includes('superuser') || userRoles.includes('manager');
+  const isSuperuser = userRoles.includes('superuser');
 
   const navItems = [
     { label: "Dashboard", href: "/", active: location === "/" },
@@ -24,6 +25,11 @@ export default function Header() {
   // Add Users link only for superuser and manager
   if (canManageUsers) {
     navItems.push({ label: "Users", href: "/users", active: location === "/users" });
+  }
+
+  // Add Settings link only for superuser (backup & restore panel)
+  if (isSuperuser) {
+    navItems.push({ label: "Settings", href: "/settings", active: location === "/settings" });
   }
 
   const getInitials = (firstName?: string, lastName?: string) => {

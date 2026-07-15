@@ -18,6 +18,7 @@ import {
 } from "@shared/schema";
 import { generateOccurrences } from "@shared/recurrence";
 import { z } from "zod";
+import { requireRole } from "./permissions";
 import {
   syncServiceToCalendar,
   syncAllServicesToCalendar,
@@ -2613,6 +2614,130 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // --- Admin: Backup & Restore endpoints ---
+
+  // List available backups (superuser only)
+  app.get("/api/admin/backups", isAuthenticated, requireRole("superuser"), async (req, res) => {
+    try {
+      const { exec } = await import("child_process");
+      const { promisify } = await import("util");
+      const execAsync = promisify(exec);
+
+      const backupDir = "/opt/sitesensei/backups";
+      const globPattern = `${backupDir}/sitesensei-*.sql.gz`;
+
+      const { stdout } = await execAsync(`ls -1 ${globPattern} 2>/dev/null || echo ""`);
+      if (!stdout.trim()) {
+        return res.json({ backups: [], totalCount: 0, totalSize: "0 B" });
+      }
+
+      const files = stdout.trim().split("\n").filter(Boolean).reverse(); // newest first
+
+      const backups = files.map((filePath) => {
+        const filename = filePath.split("/").pop() || "";
+        const dateMatch = filename.match(/sitesensei-(\d{4}-\d{2}-\d{2})\.sql\.gz/);
+        const date = dateMatch ? dateMatch[1] : filename;
+        return { date, filename, filePath };
+      });
+
+      // Get file sizes in parallel
+      const sizedBackups = await Promise.all(
+        backups.map(async (b) => {
+          try {
+            const { stdout: sizeOut } = await execAsync(`stat -c %s "${b.filePath}"`);
+            const bytes = parseInt(sizeOut.trim(), 10);
+            return {
+              date: b.date,
+              filename: b.filename,
+              size: formatBytes(bytes),
+              sizeBytes: bytes,
+            };
+          } catch {
+            return { date: b.date, filename: b.filename, size: "unknown", sizeBytes: 0 };
+          }
+        })
+      );
+
+      const totalBytes = sizedBackups.reduce((sum, b) => sum + b.sizeBytes, 0);
+      res.json({
+        backups: sizedBackups,
+        totalCount: sizedBackups.length,
+        totalSize: formatBytes(totalBytes),
+      });
+    } catch (error) {
+      console.error("Error listing backups:", error);
+      res.status(500).json({ message: "Failed to list backups" });
+    }
+  });
+
+  // Restore from a backup (superuser only)
+  app.post("/api/admin/restore", isAuthenticated, requireRole("superuser"), async (req, res) => {
+    try {
+      const { date } = req.body as { date?: string };
+      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return res.status(400).json({ message: "Invalid date format. Use YYYY-MM-DD." });
+      }
+
+      const { exec } = await import("child_process");
+      const { promisify } = await import("util");
+      const execAsync = promisify(exec);
+
+      const backupDir = "/opt/sitesensei/backups";
+      const backupFile = `${backupDir}/sitesensei-${date}.sql.gz`;
+
+      // Verify file exists
+      try {
+        await execAsync(`test -f "${backupFile}"`);
+      } catch {
+        return res.status(404).json({ message: `Backup for ${date} not found.` });
+      }
+
+      // Read DATABASE_URL from .env
+      const { stdout: envOut } = await execAsync(`grep "^DATABASE_URL=" /opt/sitesensei/.env | head -1`);
+      const databaseUrl = envOut.replace("DATABASE_URL=", "").trim().replace(/^['"]/, "").replace(/['"]$/g, "");
+      if (!databaseUrl) {
+        return res.status(500).json({ message: "DATABASE_URL not found in .env" });
+      }
+
+      // 1. Take a pre-restore safety snapshot
+      const timestamp = new Date().toISOString().replace(/[:T]/g, "-").split(".")[0];
+      const safetyFile = `${backupDir}/pre-restore-${timestamp}.sql.gz`;
+      try {
+        await execAsync(`pg_dump "${databaseUrl}" | gzip > "${safetyFile}"`);
+        console.log(`[RESTORE] Pre-restore safety snapshot: ${safetyFile}`);
+      } catch (e) {
+        return res.status(500).json({ message: "Failed to create safety snapshot before restore." });
+      }
+
+      // 2. Run the restore
+      console.log(`[RESTORE] Restoring from ${backupFile}...`);
+      await execAsync(`gunzip -c "${backupFile}" | psql "${databaseUrl}"`);
+      console.log(`[RESTORE] Restore completed from ${backupFile}`);
+
+      // Audit log
+      const user = await getUserWithRoles(req);
+      await storage.createAuditLog({
+        userId: user?.id,
+        action: "restore",
+        entityType: "database",
+        entityId: 0,
+        metadata: { date, safetyFile },
+      });
+
+      res.json({ success: true, message: `Database restored to ${date}.` });
+    } catch (error: any) {
+      console.error("Error restoring database:", error);
+      res.status(500).json({ message: "Restore failed." });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return "0 B";
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${sizes[i]}`;
 }
