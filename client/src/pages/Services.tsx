@@ -490,9 +490,23 @@ export default function Services() {
     if (service.completedDates && Array.isArray(service.completedDates) && service.completedDates.includes(dateStr)) {
       return 'completed';
     }
-    if (service.status === 'completed') return 'completed';
+    // Only apply service-level 'completed' status to occurrences of non-recurring services.
+    // For recurring services, each occurrence is completed individually via completedDates —
+    // a stale status='completed' on the record must not cascade to future occurrences.
+    const hasRecurrence = service.recurrencePattern && (service.recurrencePattern as any)?.interval;
+    if (service.status === 'completed' && !hasRecurrence) return 'completed';
     if (startOfDay(occurrenceDate) < startOfDay(new Date())) return 'missed';
     return service.status || 'scheduled';
+  };
+
+  // For a recurring occurrence, use the occurrence date itself as the completion date
+  // (since that's the date added to completedDates). Fall back to service.completedAt for one-offs.
+  const getOccurrenceCompletedDate = (service: ServiceWithDetails, occurrenceDate: Date): Date | null => {
+    const dateStr = format(occurrenceDate, 'yyyy-MM-dd');
+    if (service.completedDates && Array.isArray(service.completedDates) && service.completedDates.includes(dateStr)) {
+      return occurrenceDate;
+    }
+    return service.completedAt ? new Date(service.completedAt) : null;
   };
 
   const getStatusBadge = (service: ServiceWithDetails, occurrenceDate?: Date) => {
@@ -983,13 +997,16 @@ export default function Services() {
                             <span className="font-medium text-foreground/70 mr-1">Scheduled:</span>
                             <span>{format(occurrenceDate, 'dd MMM yyyy')}</span>
                           </div>
-                          {getEffectiveStatus(service, occurrenceDate) === 'completed' && service.completedAt && (
-                            <div className="flex items-center text-sm text-green-600 mt-0.5">
-                              <CheckCircle className="h-3 w-3 mr-1" />
-                              <span className="font-medium mr-1">Completed:</span>
-                              <span>{new Date(service.completedAt).toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
-                            </div>
-                          )}
+                          {getEffectiveStatus(service, occurrenceDate) === 'completed' && (() => {
+                            const completedOn = getOccurrenceCompletedDate(service, occurrenceDate);
+                            return completedOn ? (
+                              <div className="flex items-center text-sm text-green-600 mt-0.5">
+                                <CheckCircle className="h-3 w-3 mr-1" />
+                                <span className="font-medium mr-1">Completed:</span>
+                                <span>{completedOn.toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                              </div>
+                            ) : null;
+                          })()}
                         </div>
                         <div className="flex space-x-1">
                           <Button

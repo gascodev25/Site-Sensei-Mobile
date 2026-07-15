@@ -2226,11 +2226,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   ): Promise<any> {
     const updateData: any = { ...additionalUpdateData };
 
+    // Parse recurrencePattern safely — Drizzle returns JSONB as object but guard against strings
+    let pattern = existingService.recurrencePattern;
+    if (typeof pattern === 'string') {
+      try { pattern = JSON.parse(pattern); } catch { pattern = null; }
+    }
+
     const currentlyRecurring =
-      existingService.recurrencePattern &&
-      typeof existingService.recurrencePattern === 'object' &&
-      existingService.recurrencePattern !== null &&
-      'interval' in existingService.recurrencePattern;
+      pattern !== null &&
+      pattern !== undefined &&
+      typeof pattern === 'object' &&
+      !!(pattern as any).interval;
 
     const isRecurringService = currentlyRecurring || willBeRecurring;
 
