@@ -614,10 +614,25 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteService(id: number): Promise<void> {
-    // First delete related stock issued records
+    // Delete all child follow-up services recursively (they also have FK references)
+    const followUps = await db.select({ id: services.id }).from(services).where(eq(services.parentServiceId, id));
+    for (const followUp of followUps) {
+      await this.deleteService(followUp.id);
+    }
+
+    // Null out any services that reference this one as originalServiceId (split series)
+    await db.update(services).set({ originalServiceId: null }).where(eq(services.originalServiceId, id));
+
+    // Delete field reports for this service
+    await db.delete(fieldReports).where(eq(fieldReports.serviceId, id));
+
+    // Delete google calendar event ID records for this service
+    await db.delete(googleCalendarEventIds).where(eq(googleCalendarEventIds.serviceId, id));
+
+    // Delete stock issued records
     await db.delete(serviceStockIssued).where(eq(serviceStockIssued.serviceId, id));
 
-    // Then delete the service
+    // Finally delete the service
     await db.delete(services).where(eq(services.id, id));
   }
 
