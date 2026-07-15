@@ -231,6 +231,30 @@ export default function Services() {
     },
   });
 
+  const uncompleteServiceMutation = useMutation({
+    mutationFn: async ({ serviceId, occurrenceDate }: { serviceId: number; occurrenceDate?: string }) => {
+      return await apiRequest("POST", `/api/services/${serviceId}/uncomplete`, { occurrenceDate });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/services"] });
+      queryClient.refetchQueries({ queryKey: ["/api/services"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/metrics"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/warehouse/consumables"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/consumables"] });
+      toast({
+        title: "Completion Reverted",
+        description: "Service has been marked as scheduled again.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleDelete = (service: ServiceWithDetails) => {
     if (confirm(`Are you sure you want to delete this service for ${service.client?.name}?`)) {
       deleteServiceMutation.mutate(service.id);
@@ -972,16 +996,21 @@ export default function Services() {
                             variant="ghost"
                             size="sm"
                             className={isServiceCompleted(service, occurrenceDate)
-                              ? "text-green-600 hover:text-green-700 hover:bg-green-50"
+                              ? "text-green-600 hover:text-red-600 hover:bg-red-50"
                               : "text-black hover:text-gray-700 hover:bg-gray-100"}
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (!isServiceCompleted(service, occurrenceDate)) {
+                              if (isServiceCompleted(service, occurrenceDate)) {
+                                if (confirm(`Unmark this service as completed for ${service.client?.name}? Consumable stock will be restored.`)) {
+                                  const dateStr = occurrenceDate ? format(occurrenceDate, 'yyyy-MM-dd') : undefined;
+                                  uncompleteServiceMutation.mutate({ serviceId: service.id, occurrenceDate: dateStr });
+                                }
+                              } else {
                                 handleServiceComplete(service, occurrenceDate);
                               }
                             }}
-                            disabled={completeServiceMutation.isPending}
-                            title={isServiceCompleted(service, occurrenceDate) ? "Completed" : "Mark as complete"}
+                            disabled={completeServiceMutation.isPending || uncompleteServiceMutation.isPending}
+                            title={isServiceCompleted(service, occurrenceDate) ? "Click to revert completion" : "Mark as complete"}
                             data-testid={`button-complete-${service.id}`}
                           >
                             <CheckCircle className="h-4 w-4" />

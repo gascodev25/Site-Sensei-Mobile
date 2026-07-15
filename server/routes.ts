@@ -1273,6 +1273,88 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Uncomplete (revert completion) endpoint
+  app.post('/api/services/:id/uncomplete', isAuthenticated, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (!id || id <= 0) {
+        return res.status(400).json({ message: "Invalid service ID" });
+      }
+
+      const user = await getUserWithRoles(req);
+      if (!user || !user.roles) {
+        return res.status(403).json({ message: "User not found or no roles assigned" });
+      }
+
+      const hasRole = (role: string) => user.roles?.split(",").includes(role);
+      const canRevert = hasRole("superuser") || hasRole("manager") || hasRole("ops_manager");
+      if (!canRevert) {
+        return res.status(403).json({ message: "Unauthorized: Only managers can revert a completed service" });
+      }
+
+      const existingService = await storage.getService(id);
+      if (!existingService) {
+        return res.status(404).json({ message: "Service not found" });
+      }
+
+      // The occurrence date to un-complete (for recurring services)
+      const { occurrenceDate } = req.body as { occurrenceDate?: string };
+
+      const isRecurring =
+        existingService.recurrencePattern &&
+        typeof existingService.recurrencePattern === 'object' &&
+        existingService.recurrencePattern !== null &&
+        'interval' in existingService.recurrencePattern;
+
+      let updateData: any = {};
+
+      if (isRecurring) {
+        // Remove the specific date from completedDates
+        const currentDates = (existingService.completedDates as string[]) || [];
+        const targetDate = occurrenceDate || '';
+        updateData.completedDates = currentDates.filter(d => d !== targetDate);
+      } else {
+        // Revert non-recurring service back to scheduled
+        updateData.status = 'scheduled';
+        updateData.completedAt = null;
+      }
+
+      const updated = await storage.updateService(id, updateData);
+
+      // Restore consumable stock that was deducted on completion
+      const serviceWithStock = await storage.getServiceWithStockItems(id);
+      if (serviceWithStock?.consumableItems?.length > 0) {
+        const allConsumables = await storage.getConsumables();
+        const consumableMap = new Map(allConsumables.map((c: any) => [c.id, c]));
+        for (const item of serviceWithStock.consumableItems) {
+          const consumable = consumableMap.get(item.id);
+          if (consumable) {
+            const restoredStock = (consumable.currentStock || 0) + (item.quantity || 1);
+            await storage.updateConsumable(item.id, { currentStock: restoredStock });
+          }
+        }
+      }
+
+      await storage.createAuditLog({
+        userId: user.id,
+        action: 'uncomplete',
+        entityType: 'service',
+        entityId: id,
+        metadata: { occurrenceDate: occurrenceDate || null }
+      });
+
+      res.json(updated);
+
+      // Sync calendar
+      getCalendarContext(updated).then(({ clientName, teamName }) => {
+        fireCalendarSync(updated.id, updated, clientName, teamName);
+      }).catch(() => {});
+    } catch (error) {
+      console.error("Error reverting service completion:", error);
+      res.status(500).json({ message: "Failed to revert service completion" });
+    }
+  });
+
   // Split recurring service endpoint
   app.post('/api/services/:id/split', isAuthenticated, async (req, res) => {
     try {
