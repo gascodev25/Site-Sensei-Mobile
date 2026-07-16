@@ -10,14 +10,21 @@ ENV_FILE="/opt/sitesensei/.env"
 LOG_FILE="$BACKUP_DIR/backup.log"
 RETENTION_DAYS=90
 DATE=$(date +%Y-%m-%d)
-TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 BACKUP_FILE="$BACKUP_DIR/sitesensei-$DATE.sql.gz"
+LOCK_FILE="/tmp/sitesensei-backup.lock"
+
+# Prevent overlapping runs via flock (non-blocking)
+exec 200>"$LOCK_FILE"
+if ! flock -n 200; then
+  echo "$(date '+%Y-%m-%d %H:%M:%S') Another backup is already running. Exiting." | tee -a "$LOG_FILE"
+  exit 0
+fi
 
 # Ensure backup directory exists
 mkdir -p "$BACKUP_DIR"
 
 log() {
-  echo "[$TIMESTAMP] $*" | tee -a "$LOG_FILE"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$LOG_FILE"
 }
 
 log "=== Backup started ==="

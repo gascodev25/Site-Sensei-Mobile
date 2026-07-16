@@ -124,7 +124,8 @@ ssh -i ~/.ssh/itex_key -o StrictHostKeyChecking=no ubuntu@154.65.101.96 '
   echo "Backup script installed at /opt/sitesensei/scripts/db-backup.sh"
 
   # Register cron job at 23:00 SAST (21:00 UTC) — idempotent via grep-then-add
-  CRON_JOB="0 21 * * * /bin/bash /opt/sitesensei/scripts/db-backup.sh >> /opt/sitesensei/backups/backup.log 2>&1"
+  # NOTE: the script handles its own logging; cron just needs to run it
+  CRON_JOB="0 21 * * * /bin/bash /opt/sitesensei/scripts/db-backup.sh"
   if sudo crontab -l 2>/dev/null | grep -qF "db-backup.sh"; then
     echo "Cron job already registered"
   else
