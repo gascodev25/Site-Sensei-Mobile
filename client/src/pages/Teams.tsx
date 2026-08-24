@@ -215,7 +215,7 @@ export default function Teams() {
   };
 
   const getTeamMemberCount = (teamId: number) => {
-    return assignments.filter((a: any) => a.teamId === teamId).length;
+    return getTeamMembers(teamId).length;
   };
 
   const getTeamMembers = (teamId: number) => {
