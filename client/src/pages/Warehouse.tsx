@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { format, addDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import Header from "@/components/Layout/Header";
+import * as XLSX from "xlsx";
 
 export default function Warehouse() {
   const { toast } = useToast();
@@ -128,15 +129,28 @@ export default function Warehouse() {
     if (!data || data.length === 0) return;
 
     const headers = Object.keys(data[0]).join(',');
-    const rows = data.map(item => Object.values(item).join(','));
+    const rows = data.map(item => Object.values(item).map(value => {
+      const cell = String(value ?? '');
+      return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+    }).join(','));
     const csv = [headers, ...rows].join('\n');
 
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const exportToExcel = (data: any[], filename: string) => {
+    if (!data || data.length === 0) return;
+
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Report');
+    XLSX.writeFile(workbook, filename);
   };
 
   return (
@@ -602,6 +616,25 @@ export default function Warehouse() {
 
                 <Button
                   onClick={() => {
+                    const data = consumables?.map(c => ({
+                      name: c.name,
+                      stockCode: c.stockCode,
+                      currentStock: c.currentStock || 0,
+                      minStockLevel: c.minStockLevel || 0,
+                      price: c.price || 0,
+                    }));
+                    exportToExcel(data || [], 'warehouse_stock.xlsx');
+                  }}
+                  variant="outline"
+                  className="w-full"
+                  data-testid="button-export-stock-excel"
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  Export Stock Excel
+                </Button>
+
+                <Button
+                  onClick={() => {
                     const data = weeklyForecast?.flatMap(week => 
                       week.consumables.map((c: any) => ({
                         week: week.week,
@@ -625,6 +658,29 @@ export default function Warehouse() {
 
                 <Button
                   onClick={() => {
+                    const data = weeklyForecast?.flatMap(week => 
+                      week.consumables.map((c: any) => ({
+                        week: week.week,
+                        weekStart: week.weekStart,
+                        consumable: c.name,
+                        stockCode: c.stockCode,
+                        required: c.requiredQuantity,
+                        currentStock: c.currentStock,
+                        deficit: c.deficit,
+                      }))
+                    );
+                    exportToExcel(data || [], 'consumables_forecast.xlsx');
+                  }}
+                  variant="outline"
+                  className="w-full"
+                  data-testid="button-export-forecast-excel"
+                >
+                  <TrendingUp className="h-4 w-4 mr-2" />
+                  Export Forecast Excel
+                </Button>
+
+                <Button
+                  onClick={() => {
                     const data = lowStockItems?.map(c => ({
                       name: c.name,
                       stockCode: c.stockCode,
@@ -640,6 +696,25 @@ export default function Warehouse() {
                 >
                   <AlertTriangle className="h-4 w-4 mr-2" />
                   Export Low Stock
+                </Button>
+
+                <Button
+                  onClick={() => {
+                    const data = lowStockItems?.map(c => ({
+                      name: c.name,
+                      stockCode: c.stockCode,
+                      currentStock: c.currentStock || 0,
+                      minStockLevel: c.minStockLevel || 0,
+                      shortage: (c.minStockLevel || 0) - (c.currentStock || 0),
+                    }));
+                    exportToExcel(data || [], 'low_stock_items.xlsx');
+                  }}
+                  variant="outline"
+                  className="w-full"
+                  data-testid="button-export-low-stock-excel"
+                >
+                  <AlertTriangle className="h-4 w-4 mr-2" />
+                  Export Low Stock Excel
                 </Button>
               </div>
             </CardContent>
