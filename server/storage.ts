@@ -1424,8 +1424,20 @@ export class DatabaseStorage implements IStorage {
     // Only include 'scheduled' and 'missed' services
     // Filter by team if teamId provided
     const whereConditions = [
-      gte(services.installationDate, startDate),
-      lte(services.installationDate, endDate),
+      or(
+        // One-time services scheduled in the forecast range
+        and(
+          isNull(services.recurrencePattern),
+          gte(services.installationDate, startDate),
+          lte(services.installationDate, endDate)
+        ),
+        // Recurring services may have started before the forecast range.
+        // Fetch all that started by the end so their occurrences can be calculated.
+        and(
+          isNotNull(services.recurrencePattern),
+          lte(services.installationDate, endDate)
+        )
+      ),
       or(
         eq(services.status, 'scheduled'),
         eq(services.status, 'missed')
