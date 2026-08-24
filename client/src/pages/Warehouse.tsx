@@ -20,7 +20,7 @@ export default function Warehouse() {
   const { toast } = useToast();
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [forecastStartDate, setForecastStartDate] = useState<Date>(new Date());
-  const [forecastView, setForecastView] = useState<'daily' | 'weekly'>('weekly');
+  const [forecastView, setForecastView] = useState<'monthly' | 'weekly' | 'daily'>('weekly');
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
 
   // Fetch equipment inventory summary with stock calculations
@@ -88,7 +88,7 @@ export default function Warehouse() {
       if (!response.ok) throw new Error('Failed to fetch daily forecast');
       return response.json();
     },
-    enabled: forecastView === 'daily',
+    enabled: forecastView === 'daily' || forecastView === 'monthly',
   });
 
   // Return stock mutation
@@ -123,6 +123,26 @@ export default function Warehouse() {
 
   // Calculate low stock items
   const lowStockItems = consumables?.filter(c => (c.currentStock || 0) < (c.minStockLevel || 0)) || [];
+
+  const monthlyForecast = (dailyForecast || []).reduce((totals: any[], day: any) => {
+    day.consumables.forEach((item: any) => {
+      const existing = totals.find((total) => total.id === item.id);
+      if (existing) {
+        existing.requiredQuantity += item.requiredQuantity;
+        existing.deficit = Math.max(0, existing.requiredQuantity - existing.currentStock);
+      } else {
+        totals.push({
+          id: item.id,
+          name: item.name,
+          stockCode: item.stockCode,
+          requiredQuantity: item.requiredQuantity,
+          currentStock: item.currentStock,
+          deficit: item.deficit,
+        });
+      }
+    });
+    return totals;
+  }, []);
 
   // Export functions
   const exportToCSV = (data: any[], filename: string) => {
@@ -418,16 +438,26 @@ export default function Warehouse() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle>4-Week Stock Forecast</CardTitle>
+                  <CardTitle>
+                    {forecastView === 'monthly' ? 'Monthly Stock Forecast' : '4-Week Stock Forecast'}
+                  </CardTitle>
                   <CardDescription>Consumables required for upcoming scheduled services</CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="flex border rounded-md">
                     <Button
+                      variant={forecastView === 'monthly' ? 'default' : 'ghost'}
+                      size="sm"
+                      onClick={() => setForecastView('monthly')}
+                      className="rounded-r-none"
+                    >
+                      Monthly
+                    </Button>
+                    <Button
                       variant={forecastView === 'weekly' ? 'default' : 'ghost'}
                       size="sm"
                       onClick={() => setForecastView('weekly')}
-                      className="rounded-r-none"
+                      className="rounded-none"
                     >
                       Weekly
                     </Button>
@@ -479,8 +509,52 @@ export default function Warehouse() {
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
-              {(forecastView === 'weekly' && isLoadingForecast) || (forecastView === 'daily' && isLoadingDailyForecast) ? (
+              {(forecastView === 'weekly' && isLoadingForecast) || ((forecastView === 'daily' || forecastView === 'monthly') && isLoadingDailyForecast) ? (
                 <div className="text-center py-8">Loading forecast...</div>
+              ) : forecastView === 'monthly' ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-semibold">
+                      Next 28 Days ({forecastStartDate.toISOString().split('T')[0]} to {format(addDays(forecastStartDate, 27), 'yyyy-MM-dd')})
+                    </h3>
+                    <Badge variant="outline">
+                      {monthlyForecast.length} items needed
+                    </Badge>
+                  </div>
+
+                  {monthlyForecast.length > 0 ? (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Consumable</TableHead>
+                          <TableHead>Stock Code</TableHead>
+                          <TableHead>Required</TableHead>
+                          <TableHead>Current Stock</TableHead>
+                          <TableHead>Deficit</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {monthlyForecast.map((item: any) => (
+                          <TableRow key={item.id} data-testid={`monthly-forecast-item-${item.id}`}>
+                            <TableCell className="font-medium">{item.name}</TableCell>
+                            <TableCell>{item.stockCode}</TableCell>
+                            <TableCell>{item.requiredQuantity}</TableCell>
+                            <TableCell>{item.currentStock}</TableCell>
+                            <TableCell>
+                              {item.deficit > 0 ? (
+                                <Badge variant="destructive">{item.deficit} short</Badge>
+                              ) : (
+                                <Badge variant="secondary">OK</Badge>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No services scheduled for this month</p>
+                  )}
+                </div>
               ) : forecastView === 'weekly' ? (
                 weeklyForecast && weeklyForecast.length > 0 ? (
                   weeklyForecast.map((week) => (
