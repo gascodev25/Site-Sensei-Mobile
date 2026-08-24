@@ -630,7 +630,7 @@ export default function Warehouse() {
                   data-testid="button-export-stock-excel"
                 >
                   <Download className="h-4 w-4 mr-2" />
-                  Export Stock Excel
+                  Export Warehouse Stock Excel
                 </Button>
 
                 <Button
