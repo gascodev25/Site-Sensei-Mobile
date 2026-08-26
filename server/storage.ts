@@ -61,6 +61,7 @@ export interface IStorage {
 
   // Service operations
   getServices(): Promise<ServiceWithDetails[]>;
+  getServicesPage(options: ServicePageOptions): Promise<PaginatedServiceResult>;
   getService(id: number): Promise<Service | undefined>;
   createService(service: InsertService): Promise<Service>;
   updateService(id: number, service: Partial<InsertService>): Promise<Service>;
@@ -176,6 +177,27 @@ export interface IStorage {
   deleteAllGoogleCalendarEvents(): Promise<void>;
   updateGoogleCalendarEventSlot(id: number, slotIndex: number): Promise<void>;
 }
+
+export type ServicePageOptions = {
+  page: number;
+  pageSize: number;
+  search?: string;
+  status?: string;
+  teamId?: number;
+  tag?: string;
+  startDate?: Date;
+  endDate?: Date;
+  followUpOnly?: boolean;
+  includeStockSummary?: boolean;
+};
+
+export type PaginatedServiceResult = {
+  services: ServiceWithDetails[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
 
 type DashboardMetrics = {
   servicesToday: number;
@@ -328,92 +350,7 @@ export class DatabaseStorage implements IStorage {
       .leftJoin(serviceTeams, eq(services.teamId, serviceTeams.id))
       .orderBy(desc(services.installationDate));
 
-    const serviceIds = results.map(r => r.service.id);
-
-    let stockByService: Map<number, { equipmentNames: string[]; consumableNames: string[] }> = new Map();
-
-    if (serviceIds.length > 0) {
-      const [equipmentRows, consumableRows] = await Promise.all([
-        db
-          .select({
-            serviceId: serviceStockIssued.serviceId,
-            name: equipment.name,
-            quantity: serviceStockIssued.quantity,
-            templateId: equipment.templateId,
-          })
-          .from(serviceStockIssued)
-          .innerJoin(equipment, eq(serviceStockIssued.equipmentId, equipment.id))
-          .where(inArray(serviceStockIssued.serviceId, serviceIds)),
-        db
-          .select({
-            serviceId: serviceStockIssued.serviceId,
-            name: consumables.name,
-            quantity: serviceStockIssued.quantity,
-          })
-          .from(serviceStockIssued)
-          .innerJoin(consumables, eq(serviceStockIssued.consumableId, consumables.id))
-          .where(inArray(serviceStockIssued.serviceId, serviceIds)),
-      ]);
-
-      for (const row of equipmentRows) {
-        if (!stockByService.has(row.serviceId)) {
-          stockByService.set(row.serviceId, { equipmentNames: [], consumableNames: [] });
-        }
-        const entry = stockByService.get(row.serviceId)!;
-        entry.equipmentNames.push(row.quantity > 1 ? `${row.name} ×${row.quantity}` : row.name);
-      }
-
-      for (const row of consumableRows) {
-        if (!stockByService.has(row.serviceId)) {
-          stockByService.set(row.serviceId, { equipmentNames: [], consumableNames: [] });
-        }
-        const entry = stockByService.get(row.serviceId)!;
-        entry.consumableNames.push(row.quantity > 1 ? `${row.name} ×${row.quantity}` : row.name);
-      }
-
-      // Also include consumables derived from equipment templates
-      const equipTemplateIds = Array.from(new Set(
-        equipmentRows.map(r => r.templateId).filter(id => id !== null) as number[]
-      ));
-
-      if (equipTemplateIds.length > 0) {
-        const templateConsRows = await db
-          .select({
-            templateId: templateConsumables.templateId,
-            name: consumables.name,
-            quantity: templateConsumables.recommendedQuantity,
-          })
-          .from(templateConsumables)
-          .innerJoin(consumables, eq(templateConsumables.consumableId, consumables.id))
-          .where(inArray(templateConsumables.templateId, equipTemplateIds));
-
-        const templateConsNamesByTemplateId = new Map<number, string[]>();
-        for (const row of templateConsRows) {
-          if (!templateConsNamesByTemplateId.has(row.templateId)) {
-            templateConsNamesByTemplateId.set(row.templateId, []);
-          }
-          const qty = row.quantity || 1;
-          templateConsNamesByTemplateId.get(row.templateId)!.push(
-            qty > 1 ? `${row.name} ×${qty}` : row.name
-          );
-        }
-
-        for (const row of equipmentRows) {
-          if (!row.templateId) continue;
-          const tConsNames = templateConsNamesByTemplateId.get(row.templateId) || [];
-          if (tConsNames.length === 0) continue;
-          const entry = stockByService.get(row.serviceId);
-          if (!entry) continue;
-          const existingNames = new Set(entry.consumableNames);
-          for (const name of tConsNames) {
-            if (!existingNames.has(name)) {
-              entry.consumableNames.push(name);
-              existingNames.add(name);
-            }
-          }
-        }
-      }
-    }
+    const stockByService = await this.getStockSummaries(results.map(r => r.service.id));
 
     return results.map(row => ({
       ...row.service,
@@ -421,6 +358,202 @@ export class DatabaseStorage implements IStorage {
       team: row.team,
       stockSummary: stockByService.get(row.service.id) || { equipmentNames: [], consumableNames: [] },
     }));
+  }
+
+  private async getStockSummaries(serviceIds: number[]): Promise<Map<number, { equipmentNames: string[]; consumableNames: string[] }>> {
+    const stockByService = new Map<number, { equipmentNames: string[]; consumableNames: string[] }>();
+    if (serviceIds.length === 0) return stockByService;
+
+    const [equipmentRows, consumableRows] = await Promise.all([
+      db
+        .select({
+          serviceId: serviceStockIssued.serviceId,
+          name: equipment.name,
+          quantity: serviceStockIssued.quantity,
+          templateId: equipment.templateId,
+        })
+        .from(serviceStockIssued)
+        .innerJoin(equipment, eq(serviceStockIssued.equipmentId, equipment.id))
+        .where(inArray(serviceStockIssued.serviceId, serviceIds)),
+      db
+        .select({
+          serviceId: serviceStockIssued.serviceId,
+          name: consumables.name,
+          quantity: serviceStockIssued.quantity,
+        })
+        .from(serviceStockIssued)
+        .innerJoin(consumables, eq(serviceStockIssued.consumableId, consumables.id))
+        .where(inArray(serviceStockIssued.serviceId, serviceIds)),
+    ]);
+
+    for (const row of equipmentRows) {
+      if (!stockByService.has(row.serviceId)) {
+        stockByService.set(row.serviceId, { equipmentNames: [], consumableNames: [] });
+      }
+      const entry = stockByService.get(row.serviceId)!;
+      const quantity = row.quantity || 1;
+      entry.equipmentNames.push(quantity > 1 ? `${row.name} ×${quantity}` : row.name);
+    }
+
+    for (const row of consumableRows) {
+      if (!stockByService.has(row.serviceId)) {
+        stockByService.set(row.serviceId, { equipmentNames: [], consumableNames: [] });
+      }
+      const entry = stockByService.get(row.serviceId)!;
+      const quantity = row.quantity || 1;
+      entry.consumableNames.push(quantity > 1 ? `${row.name} ×${quantity}` : row.name);
+    }
+
+    // Include consumables derived from equipment templates as well.
+    const equipTemplateIds = Array.from(new Set(
+      equipmentRows.map(r => r.templateId).filter(id => id !== null) as number[]
+    ));
+    if (equipTemplateIds.length === 0) return stockByService;
+
+    const templateConsRows = await db
+      .select({
+        templateId: templateConsumables.templateId,
+        name: consumables.name,
+        quantity: templateConsumables.recommendedQuantity,
+      })
+      .from(templateConsumables)
+      .innerJoin(consumables, eq(templateConsumables.consumableId, consumables.id))
+      .where(inArray(templateConsumables.templateId, equipTemplateIds));
+
+    const templateConsNamesByTemplateId = new Map<number, string[]>();
+    for (const row of templateConsRows) {
+      if (!templateConsNamesByTemplateId.has(row.templateId)) {
+        templateConsNamesByTemplateId.set(row.templateId, []);
+      }
+      const qty = row.quantity || 1;
+      templateConsNamesByTemplateId.get(row.templateId)!.push(
+        qty > 1 ? `${row.name} ×${qty}` : row.name
+      );
+    }
+
+    for (const row of equipmentRows) {
+      if (!row.templateId) continue;
+      const templateNames = templateConsNamesByTemplateId.get(row.templateId) || [];
+      const entry = stockByService.get(row.serviceId);
+      if (!entry || templateNames.length === 0) continue;
+      const existingNames = new Set(entry.consumableNames);
+      for (const name of templateNames) {
+        if (!existingNames.has(name)) {
+          entry.consumableNames.push(name);
+          existingNames.add(name);
+        }
+      }
+    }
+
+    return stockByService;
+  }
+
+  async getServicesPage(options: ServicePageOptions): Promise<PaginatedServiceResult> {
+    const {
+      page,
+      pageSize,
+      search,
+      status,
+      teamId,
+      tag,
+      startDate,
+      endDate,
+      followUpOnly,
+      includeStockSummary = false,
+    } = options;
+    const conditions = [];
+    const trimmedSearch = search?.trim();
+
+    if (trimmedSearch) {
+      const searchPattern = `%${trimmedSearch}%`;
+      conditions.push(or(
+        ilike(clients.name, searchPattern),
+        ilike(clients.addressText, searchPattern),
+        ilike(clients.contactPerson, searchPattern),
+        ilike(services.type, searchPattern),
+        ilike(services.status, searchPattern),
+        ilike(services.servicePriority, searchPattern),
+        ilike(serviceTeams.name, searchPattern),
+      ));
+    }
+
+    if (status) conditions.push(eq(services.status, status));
+    if (teamId !== undefined) conditions.push(eq(services.teamId, teamId));
+    if (tag) conditions.push(eq(services.serviceTag, tag));
+
+    if (startDate && endDate) {
+      const startDateString = startDate.toISOString().substring(0, 10);
+      conditions.push(or(
+        and(
+          isNull(services.recurrencePattern),
+          gte(services.installationDate, startDate),
+          lte(services.installationDate, endDate),
+        ),
+        and(
+          isNotNull(services.recurrencePattern),
+          lte(services.installationDate, endDate),
+          sql`(
+            ${services.recurrencePattern}->>'end_date' IS NULL
+            OR ${services.recurrencePattern}->>'end_date' >= ${startDateString}
+          )`,
+        ),
+      ));
+    }
+
+    if (followUpOnly) {
+      conditions.push(sql`EXISTS (
+        SELECT 1
+        FROM services AS follow_up_service
+        WHERE follow_up_service.parent_service_id = ${services.id}
+          AND follow_up_service.is_follow_up = true
+          AND follow_up_service.status <> 'completed'
+      )`);
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const [countResult, results] = await Promise.all([
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(services)
+        .leftJoin(clients, eq(services.clientId, clients.id))
+        .leftJoin(serviceTeams, eq(services.teamId, serviceTeams.id))
+        .where(whereClause),
+      db
+        .select({
+          service: services,
+          client: clients,
+          team: serviceTeams,
+        })
+        .from(services)
+        .leftJoin(clients, eq(services.clientId, clients.id))
+        .leftJoin(serviceTeams, eq(services.teamId, serviceTeams.id))
+        .where(whereClause)
+        .orderBy(desc(services.installationDate), desc(services.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+    ]);
+
+    const total = Number(countResult[0]?.count || 0);
+    const stockByService = includeStockSummary
+      ? await this.getStockSummaries(results.map(row => row.service.id))
+      : new Map<number, { equipmentNames: string[]; consumableNames: string[] }>();
+
+    const servicesWithDetails = results.map(row => ({
+      ...row.service,
+      client: row.client,
+      team: row.team,
+      ...(includeStockSummary
+        ? { stockSummary: stockByService.get(row.service.id) || { equipmentNames: [], consumableNames: [] } }
+        : {}),
+    })) as ServiceWithDetails[];
+
+    return {
+      services: servicesWithDetails,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   async getService(id: number): Promise<Service | undefined> {

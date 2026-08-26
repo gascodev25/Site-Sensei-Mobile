@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { ChevronLeft, ChevronRight, ChevronDown, Calendar, User, Clock, MapPin, Wrench, Package, CheckCircle, AlertTriangle, ArrowRightCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, parseISO, addWeeks, subWeeks, startOfWeek, endOfWeek, startOfDay } from "date-fns";
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, parseISO, addWeeks, subWeeks, startOfWeek, endOfWeek, startOfDay, endOfDay } from "date-fns";
 import type { ServiceWithDetails } from "@shared/schema";
 import { generateOccurrences } from "@shared/recurrence";
 
@@ -20,9 +20,10 @@ interface ServiceCalendarProps {
   adjustedOccurrences?: Map<string, boolean>;
   followUpOccurrences?: Map<string, boolean>;
   followUpCounts?: Map<number, number>;
+  onViewRangeChange?: (start: Date, end: Date) => void;
 }
 
-export default function ServiceCalendar({ services, onServiceClick, onServiceMove, onDateClick, onComplete, adjustedOccurrences, followUpOccurrences, followUpCounts }: ServiceCalendarProps) {
+export default function ServiceCalendar({ services, onServiceClick, onServiceMove, onDateClick, onComplete, adjustedOccurrences, followUpOccurrences, followUpCounts, onViewRangeChange }: ServiceCalendarProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [view, setView] = useState<'month' | 'week' | 'day'>('month');
   const [selectedTeam, setSelectedTeam] = useState<string>('all');
@@ -30,6 +31,20 @@ export default function ServiceCalendar({ services, onServiceClick, onServiceMov
   const [draggedService, setDraggedService] = useState<ServiceWithDetails | null>(null);
   const [draggedFromDate, setDraggedFromDate] = useState<Date | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    const viewStart = view === 'month'
+      ? startOfWeek(startOfMonth(currentDate), { weekStartsOn: 1 })
+      : view === 'week'
+        ? startOfWeek(currentDate, { weekStartsOn: 1 })
+        : startOfDay(currentDate);
+    const viewEnd = view === 'month'
+      ? endOfWeek(endOfMonth(currentDate), { weekStartsOn: 1 })
+      : view === 'week'
+        ? endOfWeek(currentDate, { weekStartsOn: 1 })
+        : endOfDay(currentDate);
+    onViewRangeChange?.(viewStart, viewEnd);
+  }, [currentDate, view, onViewRangeChange]);
 
   // Fetch all teams from API
   const { data: allTeams = [] } = useQuery({

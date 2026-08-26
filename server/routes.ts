@@ -865,6 +865,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/services', isAuthenticated, async (req, res) => {
     try {
       const { status, date, search } = req.query;
+
+      // The paginated form is used by the Services page. Keep the legacy
+      // array response below for dashboard and other existing consumers.
+      const isPaginated = req.query.page !== undefined || req.query.pageSize !== undefined;
+      if (isPaginated) {
+        const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+        const requestedPageSize = Number.parseInt(String(req.query.pageSize || '24'), 10) || 24;
+        const pageSize = Math.min(100, Math.max(1, requestedPageSize));
+        const teamIdParam = req.query.teamId;
+        const teamId = teamIdParam && typeof teamIdParam === 'string' && teamIdParam !== 'all'
+          ? Number.parseInt(teamIdParam, 10)
+          : undefined;
+        if (teamId !== undefined && (!Number.isInteger(teamId) || teamId <= 0)) {
+          return res.status(400).json({ message: "Invalid team ID" });
+        }
+
+        const parseDate = (value: unknown) => {
+          if (typeof value !== 'string' || !value) return undefined;
+          const parsed = new Date(value);
+          return Number.isNaN(parsed.getTime()) ? null : parsed;
+        };
+        const startDate = parseDate(req.query.startDate);
+        const endDate = parseDate(req.query.endDate);
+        if (startDate === null || endDate === null) {
+          return res.status(400).json({ message: "Invalid service date range" });
+        }
+
+        const result = await storage.getServicesPage({
+          page,
+          pageSize,
+          search: typeof search === 'string' ? search : undefined,
+          status: typeof status === 'string' && status !== 'all' ? status : undefined,
+          teamId,
+          tag: typeof req.query.tag === 'string' && req.query.tag !== 'all' ? req.query.tag : undefined,
+          startDate,
+          endDate,
+          followUpOnly: req.query.followUpOnly === 'true',
+          includeStockSummary: req.query.includeStockSummary !== 'false',
+        });
+
+        return res.json(result);
+      }
+
       let services;
 
       if (search && typeof search === 'string') {

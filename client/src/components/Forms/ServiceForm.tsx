@@ -86,13 +86,13 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
     enabled: isEditing && !!service?.id,
   });
 
-  // Fetch all services to find the parent when editing an override
-  const { data: allServices = [] } = useQuery<Service[]>({
-    queryKey: ["/api/services"],
+  // Fetch only the parent when editing an override instead of downloading the
+  // entire service history.
+  const parentServiceId = service?.originalServiceId ?? (service as any)?.parentServiceId;
+  const { data: parentService = null } = useQuery<ServiceWithDetails>({
+    queryKey: ["/api/services", parentServiceId],
+    enabled: isEditing && !!parentServiceId,
   });
-  const parentService = service?.originalServiceId
-    ? allServices.find((s) => s.id === service.originalServiceId) ?? null
-    : null;
 
   // Fetch follow-up visits for this service (only when editing)
   const { data: followUps = [] } = useQuery<ServiceWithDetails[]>({
@@ -459,7 +459,7 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
   };
 
   const parentFollowUpService = (service as any)?.isFollowUp && (service as any)?.parentServiceId
-    ? allServices.find((s) => s.id === (service as any).parentServiceId) ?? null
+    ? parentService
     : null;
 
   return (

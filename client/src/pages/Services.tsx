@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfDay, endOfDay, subMonths, addMonths, subWeeks, addWeeks, subDays, addDays, format, isWithinInterval, parseISO } from "date-fns";
 import { generateOccurrences } from "@shared/recurrence";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -23,6 +23,14 @@ import RecurringServiceMoveDialog from "@/components/Dialogs/RecurringServiceMov
 import ServiceCompletionDialog from "@/components/Dialogs/ServiceCompletionDialog";
 import FollowUpServiceDialog from "@/components/Dialogs/FollowUpServiceDialog";
 
+type PaginatedServicesResponse = {
+  services: ServiceWithDetails[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
 export default function Services() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTeamId, setSelectedTeamId] = useState<string>("all");
@@ -40,6 +48,11 @@ export default function Services() {
   const [editingService, setEditingService] = useState<ServiceWithDetails | null>(null);
   const [preSelectedDate, setPreSelectedDate] = useState<Date | null>(null);
   const [selectedServiceDate, setSelectedServiceDate] = useState<Date | null>(null); // Track which date was clicked
+  const [listPage, setListPage] = useState(1);
+  const [calendarRange, setCalendarRange] = useState(() => ({
+    start: startOfMonth(new Date()),
+    end: endOfMonth(new Date()),
+  }));
   const [recurringMoveDialog, setRecurringMoveDialog] = useState<{
     open: boolean;
     service: ServiceWithDetails | null;
@@ -82,15 +95,96 @@ export default function Services() {
     return teamColors[teamName as keyof typeof teamColors] || "";
   };
 
-  const { data: services = [], isLoading } = useQuery<ServiceWithDetails[]>({
-    queryKey: ["/api/services"],
-  });
-
   const { data: teams = [] } = useQuery<ServiceTeam[]>({
     queryKey: ["/api/service-teams"],
   });
 
-  const serviceIds = services.map(s => s.id);
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearchQuery(searchQuery), 250);
+    return () => window.clearTimeout(timeout);
+  }, [searchQuery]);
+
+  const listDateRange = listDateView === 'month'
+    ? { start: startOfMonth(listCurrentDate), end: endOfMonth(listCurrentDate) }
+    : listDateView === 'week'
+      ? { start: startOfWeek(listCurrentDate, { weekStartsOn: 1 }), end: endOfWeek(listCurrentDate, { weekStartsOn: 1 }) }
+      : { start: startOfDay(listCurrentDate), end: endOfDay(listCurrentDate) };
+
+  useEffect(() => {
+    setListPage(1);
+  }, [debouncedSearchQuery, selectedTeamId, selectedTag, showFollowUpOnly, listDateView, listCurrentDate]);
+
+  const buildServiceListUrl = (
+    range: { start: Date; end: Date },
+    page: number,
+    pageSize: number,
+    includeStockSummary: boolean,
+    applyListFilters = true,
+  ) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+      startDate: range.start.toISOString(),
+      endDate: range.end.toISOString(),
+      includeStockSummary: String(includeStockSummary),
+    });
+    if (applyListFilters) {
+      if (debouncedSearchQuery.trim()) params.set("search", debouncedSearchQuery.trim());
+      if (selectedTeamId !== "all") params.set("teamId", selectedTeamId);
+      if (selectedTag !== "all") params.set("tag", selectedTag);
+      if (showFollowUpOnly) params.set("followUpOnly", "true");
+    }
+    return `/api/services?${params.toString()}`;
+  };
+
+  const { data: servicesResult, isLoading: isListLoading } = useQuery<PaginatedServicesResponse>({
+    queryKey: [
+      "/api/services",
+      "list",
+      listPage,
+      debouncedSearchQuery,
+      selectedTeamId,
+      selectedTag,
+      showFollowUpOnly,
+      listDateRange.start.toISOString(),
+      listDateRange.end.toISOString(),
+    ],
+    queryFn: async () => {
+      const res = await fetch(buildServiceListUrl(listDateRange, listPage, 24, true), { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch services");
+      return res.json();
+    },
+  });
+  const services = servicesResult?.services || [];
+  useEffect(() => {
+    if (servicesResult && servicesResult.totalPages > 0 && listPage > servicesResult.totalPages) {
+      setListPage(servicesResult.totalPages);
+    }
+  }, [servicesResult, listPage]);
+
+  const { data: calendarResult, isLoading: isCalendarLoading } = useQuery<PaginatedServicesResponse>({
+    queryKey: [
+      "/api/services",
+      "calendar",
+      calendarRange.start.toISOString(),
+      calendarRange.end.toISOString(),
+    ],
+    queryFn: async () => {
+      const res = await fetch(buildServiceListUrl(calendarRange, 1, 100, false, false), { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch calendar services");
+      return res.json();
+    },
+    enabled: activeTab === "calendar",
+  });
+  const calendarServices = calendarResult?.services || [];
+  const displayedServices = activeTab === "calendar" ? calendarServices : services;
+  const isLoading = isListLoading || (activeTab === "calendar" && isCalendarLoading);
+  const handleCalendarRangeChange = useCallback((start: Date, end: Date) => {
+    setCalendarRange({ start, end });
+  }, []);
+
+  const serviceIds = displayedServices.map(s => s.id);
   const { data: fieldReportFlags = [] } = useQuery<{ serviceId: number; hasAdjustments: boolean; needsFollowUp: boolean; completionDate: string }[]>({
     queryKey: ["/api/field-reports/batch", serviceIds.join(",")],
     queryFn: async () => {
@@ -301,7 +395,7 @@ export default function Services() {
   };
 
   const handleServiceMove = (serviceId: number, newDate: Date, draggedFromDate?: Date) => {
-    const service = services.find(s => s.id === serviceId);
+    const service = displayedServices.find(s => s.id === serviceId);
     if (!service) return;
 
     // Check if this is a recurring service
@@ -412,7 +506,8 @@ export default function Services() {
     return format(listCurrentDate, 'MMMM d, yyyy');
   };
 
-  // Client-side filtering like Clients and Inventory pages
+  // Keep occurrence expansion client-side because recurrence rules include
+  // excluded and completed dates that are stored as JSON.
   const filteredServices = services.filter(service => {
     const searchLower = searchQuery.toLowerCase();
     const matchesSearch = (
@@ -705,7 +800,7 @@ export default function Services() {
               <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
                 <div className="flex items-center gap-2 text-amber-800">
                   <ArrowRightCircle className="h-4 w-4" />
-                  <span className="text-sm font-medium">Showing only services with pending follow-ups ({servicesWithPendingFollowUps.size})</span>
+                  <span className="text-sm font-medium">Showing only services with pending follow-ups ({servicesResult?.total ?? servicesWithPendingFollowUps.size})</span>
                 </div>
                 <Button
                   variant="ghost"
@@ -1145,12 +1240,39 @@ export default function Services() {
                 ))}
               </div>
             )}
+            {servicesResult && servicesResult.totalPages > 1 && (
+              <div className="flex items-center justify-between border-t pt-4">
+                <p className="text-sm text-muted-foreground">
+                  Page {servicesResult.page} of {servicesResult.totalPages} · {servicesResult.total} services in this period
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setListPage(page => Math.max(1, page - 1))}
+                    disabled={listPage <= 1 || isListLoading}
+                    data-testid="button-previous-services-page"
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setListPage(page => Math.min(servicesResult.totalPages, page + 1))}
+                    disabled={listPage >= servicesResult.totalPages || isListLoading}
+                    data-testid="button-next-services-page"
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
           </TabsContent>
 
           {/* Calendar View Tab Content */}
           <TabsContent value="calendar" className="space-y-6">
             <ServiceCalendar
-              services={services}
+              services={calendarServices}
               onServiceClick={handleServiceClick}
               onServiceMove={handleServiceMove}
               onDateClick={handleDateClick}
@@ -1158,6 +1280,7 @@ export default function Services() {
               adjustedOccurrences={adjustedOccurrences}
               followUpOccurrences={followUpOccurrences}
               followUpCounts={followUpCounts}
+              onViewRangeChange={handleCalendarRangeChange}
             />
           </TabsContent>
         </Tabs>
