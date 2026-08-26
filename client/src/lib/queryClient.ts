@@ -1,4 +1,5 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { isUnauthorizedError } from "./authUtils";
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
@@ -48,7 +49,9 @@ export const queryClient = new QueryClient({
       refetchInterval: false,
       refetchOnWindowFocus: false,
       staleTime: Infinity,
-      retry: false,
+      retry: (failureCount, error) =>
+        !isUnauthorizedError(error as Error) && failureCount < 2,
+      retryDelay: (attemptIndex) => Math.min(1_000 * 2 ** attemptIndex, 5_000),
     },
     mutations: {
       retry: false,

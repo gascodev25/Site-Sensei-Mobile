@@ -43,7 +43,12 @@ export default function Dashboard() {
     }
   }, [isAuthenticated, isLoading, toast]);
 
-  const { data: metrics, isLoading: metricsLoading, error } = useQuery<any>({
+  const {
+    data: metrics,
+    isLoading: metricsLoading,
+    error,
+    refetch: refetchMetrics,
+  } = useQuery<any>({
     queryKey: ["/api/dashboard/metrics"],
     enabled: isAuthenticated,
   });
@@ -78,6 +83,26 @@ export default function Dashboard() {
       window.location.href = "/api/login";
     }, 500);
     return null;
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main className="container mx-auto px-6 py-8">
+          <div className="mx-auto max-w-lg rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-center">
+            <AlertCircle className="mx-auto mb-3 h-8 w-8 text-destructive" />
+            <h1 className="text-lg font-semibold">Dashboard temporarily unavailable</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              We could not load the latest dashboard data. Please try again.
+            </p>
+            <Button className="mt-5" onClick={() => refetchMetrics()}>
+              Try again
+            </Button>
+          </div>
+        </main>
+      </div>
+    );
   }
 
   if (isLoading || metricsLoading) {

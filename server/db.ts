@@ -1,5 +1,5 @@
-import { neon, Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle as drizzleHttp } from 'drizzle-orm/neon-http';
+import { Pool, neonConfig } from '@neondatabase/serverless';
+import type { NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { drizzle as drizzleWs } from 'drizzle-orm/neon-serverless';
 import ws from 'ws';
 import * as schema from "@shared/schema";
@@ -14,16 +14,22 @@ if (!dbUrl) {
   );
 }
 
-// Public Neon URLs use the HTTP driver; internal Helium URLs use the WebSocket pool.
+// The Node server keeps a reusable database pool. The HTTP driver creates a
+// fresh network request for each query, which is particularly costly between
+// ITEX and Neon and can turn one screen load into several seconds of latency.
 function createDb() {
-  if (dbUrl!.includes('neon.tech')) {
-    const sql = neon(dbUrl!);
-    return drizzleHttp(sql, { schema });
-  } else {
-    neonConfig.webSocketConstructor = ws;
-    const pool = new Pool({ connectionString: dbUrl });
-    return drizzleWs(pool, { schema });
-  }
+  neonConfig.webSocketConstructor = ws;
+  const pool = new Pool({
+    connectionString: dbUrl,
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  });
+
+  return drizzleWs(pool, { schema });
 }
 
-export const db = createDb();
+// Keep the HTTP-compatible query type used across the existing storage layer.
+// Both Drizzle Postgres drivers expose the same query-building API; this cast
+// only prevents WebSocket result internals from leaking into application types.
+export const db = createDb() as unknown as NeonHttpDatabase<typeof schema>;

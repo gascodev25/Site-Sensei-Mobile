@@ -177,7 +177,28 @@ export interface IStorage {
   updateGoogleCalendarEventSlot(id: number, slotIndex: number): Promise<void>;
 }
 
+type DashboardMetrics = {
+  servicesToday: number;
+  missedServices: number;
+  lowStockItems: number;
+  expiringContracts: number;
+  equipmentInField: number;
+  activeContracts: number;
+  completionRate: number;
+  monthlyRevenue: number;
+  pendingFollowUps: number;
+};
+
 export class DatabaseStorage implements IStorage {
+  private dashboardMetricsCache?: {
+    expiresAt: number;
+    value: DashboardMetrics;
+  };
+
+  private invalidateDashboardMetricsCache() {
+    this.dashboardMetricsCache = undefined;
+  }
+
   // User operations
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
@@ -312,26 +333,27 @@ export class DatabaseStorage implements IStorage {
     let stockByService: Map<number, { equipmentNames: string[]; consumableNames: string[] }> = new Map();
 
     if (serviceIds.length > 0) {
-      const equipmentRows = await db
-        .select({
-          serviceId: serviceStockIssued.serviceId,
-          name: equipment.name,
-          quantity: serviceStockIssued.quantity,
-          templateId: equipment.templateId,
-        })
-        .from(serviceStockIssued)
-        .innerJoin(equipment, eq(serviceStockIssued.equipmentId, equipment.id))
-        .where(inArray(serviceStockIssued.serviceId, serviceIds));
-
-      const consumableRows = await db
-        .select({
-          serviceId: serviceStockIssued.serviceId,
-          name: consumables.name,
-          quantity: serviceStockIssued.quantity,
-        })
-        .from(serviceStockIssued)
-        .innerJoin(consumables, eq(serviceStockIssued.consumableId, consumables.id))
-        .where(inArray(serviceStockIssued.serviceId, serviceIds));
+      const [equipmentRows, consumableRows] = await Promise.all([
+        db
+          .select({
+            serviceId: serviceStockIssued.serviceId,
+            name: equipment.name,
+            quantity: serviceStockIssued.quantity,
+            templateId: equipment.templateId,
+          })
+          .from(serviceStockIssued)
+          .innerJoin(equipment, eq(serviceStockIssued.equipmentId, equipment.id))
+          .where(inArray(serviceStockIssued.serviceId, serviceIds)),
+        db
+          .select({
+            serviceId: serviceStockIssued.serviceId,
+            name: consumables.name,
+            quantity: serviceStockIssued.quantity,
+          })
+          .from(serviceStockIssued)
+          .innerJoin(consumables, eq(serviceStockIssued.consumableId, consumables.id))
+          .where(inArray(serviceStockIssued.serviceId, serviceIds)),
+      ]);
 
       for (const row of equipmentRows) {
         if (!stockByService.has(row.serviceId)) {
@@ -441,6 +463,7 @@ export class DatabaseStorage implements IStorage {
       );
     }
 
+    this.invalidateDashboardMetricsCache();
     return newService;
   }
 
@@ -610,6 +633,7 @@ export class DatabaseStorage implements IStorage {
       );
     }
 
+    this.invalidateDashboardMetricsCache();
     return updatedService;
   }
 
@@ -634,6 +658,7 @@ export class DatabaseStorage implements IStorage {
 
     // Finally delete the service
     await db.delete(services).where(eq(services.id, id));
+    this.invalidateDashboardMetricsCache();
   }
 
   async getServiceFollowUps(parentServiceId: number): Promise<ServiceWithDetails[]> {
@@ -860,6 +885,7 @@ export class DatabaseStorage implements IStorage {
 
   async createEquipment(equipmentData: InsertEquipment): Promise<Equipment> {
     const [newEquipment] = await db.insert(equipment).values(equipmentData).returning();
+    this.invalidateDashboardMetricsCache();
     return newEquipment;
   }
 
@@ -869,6 +895,7 @@ export class DatabaseStorage implements IStorage {
       .set(equipmentData)
       .where(eq(equipment.id, id))
       .returning();
+    this.invalidateDashboardMetricsCache();
     return updatedEquipment;
   }
 
@@ -877,6 +904,7 @@ export class DatabaseStorage implements IStorage {
     await db.delete(equipmentConsumables).where(eq(equipmentConsumables.equipmentId, id));
     // Then delete the equipment
     await db.delete(equipment).where(eq(equipment.id, id));
+    this.invalidateDashboardMetricsCache();
   }
 
   async getEquipmentWithConsumables(id: number): Promise<EquipmentWithConsumables | undefined> {
@@ -912,6 +940,7 @@ export class DatabaseStorage implements IStorage {
       await db.insert(equipmentConsumables).values(equipmentConsumableData);
     }
 
+    this.invalidateDashboardMetricsCache();
     return newEquipment;
   }
 
@@ -1016,6 +1045,7 @@ export class DatabaseStorage implements IStorage {
 
   async createConsumable(consumableData: InsertConsumable): Promise<Consumable> {
     const [newConsumable] = await db.insert(consumables).values(consumableData).returning();
+    this.invalidateDashboardMetricsCache();
     return newConsumable;
   }
 
@@ -1025,11 +1055,13 @@ export class DatabaseStorage implements IStorage {
       .set(consumableData)
       .where(eq(consumables.id, id))
       .returning();
+    this.invalidateDashboardMetricsCache();
     return updatedConsumable;
   }
 
   async deleteConsumable(id: number): Promise<void> {
     await db.delete(consumables).where(eq(consumables.id, id));
+    this.invalidateDashboardMetricsCache();
   }
 
   // Team operations
@@ -1144,77 +1176,80 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Dashboard metrics
-  async getDashboardMetrics() {
+  async getDashboardMetrics(): Promise<DashboardMetrics> {
+    if (this.dashboardMetricsCache && this.dashboardMetricsCache.expiresAt > Date.now()) {
+      return this.dashboardMetricsCache.value;
+    }
+
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    // Get all services that could have missed occurrences
-    const allServices = await db.select().from(services)
-      .where(and(
+    const [
+      allServices,
+      serviceSummaryResult,
+      lowStockResult,
+      equipmentInFieldResult,
+    ] = await Promise.all([
+      // Get all services that could have missed occurrences.
+      db.select().from(services).where(and(
         ne(services.status, "completed"),
         lte(services.installationDate, now)
-      ));
-    
+      )),
+      // Keep all service-based dashboard counts in one database round trip.
+      db.select({
+        servicesToday: sql<number>`count(*) filter (where ${services.installationDate} >= ${todayStart} and ${services.installationDate} < ${tomorrowStart})`,
+        activeContracts: sql<number>`count(*) filter (where ${services.type} = 'service_contract')`,
+        completedThisMonth: sql<number>`count(*) filter (where ${services.status} = 'completed' and ${services.completedAt} >= ${startOfMonth})`,
+        totalThisMonth: sql<number>`count(*) filter (where ${services.installationDate} >= ${startOfMonth})`,
+        pendingFollowUps: sql<number>`count(distinct case when ${services.isFollowUp} = true and ${services.status} <> 'completed' and ${services.parentServiceId} is not null then ${services.parentServiceId} end)`,
+      }).from(services),
+      db.select({ count: sql<number>`count(*)` }).from(consumables)
+        .where(sql`${consumables.currentStock} < ${consumables.minStockLevel}`),
+      db.select({ count: sql<number>`count(*)` }).from(equipment)
+        .where(eq(equipment.status, "in_field")),
+    ]);
+
     // Calculate total missed occurrences across all services
     let totalMissedOccurrences = 0;
     for (const service of allServices) {
       totalMissedOccurrences += this.calculateMissedOccurrences(service, now);
     }
 
-    const [
-      servicesTodayResult,
-      lowStockResult,
-      equipmentInFieldResult,
-      activeContractsResult,
-      completedThisMonthResult,
-      totalThisMonthResult,
-      pendingFollowUpsResult,
-    ] = await Promise.all([
-      db.select({ count: sql<number>`count(*)` }).from(services)
-        .where(and(
-          gte(services.installationDate, todayStart),
-          lt(services.installationDate, tomorrowStart)
-        )),
-      db.select({ count: sql<number>`count(*)` }).from(consumables)
-        .where(sql`${consumables.currentStock} < ${consumables.minStockLevel}`),
-      db.select({ count: sql<number>`count(*)` }).from(equipment)
-        .where(eq(equipment.status, "in_field")),
-      db.select({ count: sql<number>`count(*)` }).from(services)
-        .where(eq(services.type, "service_contract")),
-      db.select({ count: sql<number>`count(*)` }).from(services)
-        .where(and(
-          eq(services.status, "completed"),
-          gte(services.completedAt, startOfMonth)
-        )),
-      db.select({ count: sql<number>`count(*)` }).from(services)
-        .where(gte(services.installationDate, startOfMonth)),
-      db.select({ count: sql<number>`count(distinct ${services.parentServiceId})` }).from(services)
-        .where(and(
-          eq(services.isFollowUp, true),
-          ne(services.status, "completed"),
-          isNotNull(services.parentServiceId)
-        )),
-    ]);
-
-    const completionRate = totalThisMonthResult[0].count > 0
-      ? Math.round((completedThisMonthResult[0].count / totalThisMonthResult[0].count) * 100)
+    const serviceSummary = serviceSummaryResult[0];
+    // PostgreSQL count values are returned as strings by the pooled driver.
+    // Keep the API contract numeric regardless of the selected Neon driver.
+    const toCount = (value: unknown) => Number(value) || 0;
+    const servicesToday = toCount(serviceSummary.servicesToday);
+    const activeContracts = toCount(serviceSummary.activeContracts);
+    const completedThisMonth = toCount(serviceSummary.completedThisMonth);
+    const totalThisMonth = toCount(serviceSummary.totalThisMonth);
+    const pendingFollowUps = toCount(serviceSummary.pendingFollowUps);
+    const lowStockItems = toCount(lowStockResult[0].count);
+    const equipmentInField = toCount(equipmentInFieldResult[0].count);
+    const completionRate = totalThisMonth > 0
+      ? Math.round((completedThisMonth / totalThisMonth) * 100)
       : 0;
 
-    const pendingFollowUps = pendingFollowUpsResult[0].count;
-
-    return {
-      servicesToday: servicesTodayResult[0].count,
+    const metrics: DashboardMetrics = {
+      servicesToday,
       missedServices: totalMissedOccurrences,
-      lowStockItems: lowStockResult[0].count,
+      lowStockItems,
       expiringContracts: 5, // TODO: Calculate based on contract end dates
-      equipmentInField: equipmentInFieldResult[0].count,
-      activeContracts: activeContractsResult[0].count,
+      equipmentInField,
+      activeContracts,
       completionRate,
       monthlyRevenue: 24760, // TODO: Calculate from completed services
       pendingFollowUps,
     };
+
+    this.dashboardMetricsCache = {
+      value: metrics,
+      expiresAt: Date.now() + 15_000,
+    };
+
+    return metrics;
   }
 
   // Service stock assignment methods
