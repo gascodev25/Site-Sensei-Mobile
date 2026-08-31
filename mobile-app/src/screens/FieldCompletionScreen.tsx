@@ -161,9 +161,15 @@ export default function FieldCompletionScreen() {
         clientName: service.client.name,
       });
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Failed to submit. Please try again.';
+      const apiError = err as {
+        code?: string;
+        response?: { status?: number; data?: { message?: string } };
+      };
+      const msg = apiError.response?.status === 413
+        ? 'This report is too large to upload. Remove one or more photos and try again.'
+        : apiError.code === 'ECONNABORTED'
+          ? 'The report upload timed out. Check your connection and try again.'
+          : apiError.response?.data?.message || 'Failed to submit. Please try again.';
       Alert.alert('Submission Failed', msg);
     } finally {
       setIsSubmitting(false);

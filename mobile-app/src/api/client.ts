@@ -101,7 +101,11 @@ export async function getMobileServices(range: 'today' | 'week' | 'month', teamI
 }
 
 export async function submitFieldReport(payload: FieldReportPayload) {
-  const response = await apiClient.post('/api/field-reports', payload);
+  // Field reports may include signatures and photos and can take longer than
+  // ordinary API requests to upload over a field connection and persist.
+  const response = await apiClient.post('/api/field-reports', payload, {
+    timeout: 60_000,
+  });
   return response.data;
 }
 
