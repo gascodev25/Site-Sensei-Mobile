@@ -2,3 +2,4 @@
 - [ITEX googleapis deployment](itex-googleapis-deploy.md) — googleapis peer deps are empty on server; deploy via SCP tar, not bundling or npm; GCal API must be enabled in GCP console; .env credentials must be single-line JSON (bash source strips double-quotes).
 - [GCal sync-all reliability](gcal-sync-pitfalls.md) — sync-all runs as fire-and-forget and gets killed by PM2 memory restart; run as standalone node script via SCP for full syncs.
 - [Service list API compatibility](service-list-pagination.md) — pagination is opt-in so shared dashboard consumers can keep using the legacy array response.
+- [Expo EAS authorization](expo-eas-authorization.md) — Replit’s Expo connection exposes launch logs but does not authenticate EAS CLI; remote builds require EXPO_TOKEN.
