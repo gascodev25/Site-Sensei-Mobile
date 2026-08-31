@@ -2248,7 +2248,7 @@ export class DatabaseStorage implements IStorage {
           filteredServices.push({
             ...row,
             allOccurrenceDates: [dateStr],
-            pendingOccurrenceDates: completedDates.has(dateStr) ? [] : [dateStr],
+            pendingOccurrenceDates: svc.status === 'completed' || completedDates.has(dateStr) ? [] : [dateStr],
           });
         }
       } else {
