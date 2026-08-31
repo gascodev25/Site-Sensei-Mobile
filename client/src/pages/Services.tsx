@@ -546,9 +546,10 @@ export default function Services() {
       }
     }
 
-    const matchesFollowUp = !showFollowUpOnly || servicesWithPendingFollowUps.has(service.id);
-
-    return matchesSearch && matchesTeam && matchesTag && matchesDateRange && matchesFollowUp;
+    // Follow-up filtering is applied by the paginated API before the page is
+    // returned. Re-filtering here would hide report-flagged services until the
+    // separate badge queries finish loading.
+    return matchesSearch && matchesTeam && matchesTag && matchesDateRange;
   });
 
   // Expand filtered services into individual occurrence rows (matches calendar view)

@@ -4,3 +4,4 @@
 - [Service list API compatibility](service-list-pagination.md) — pagination is opt-in so shared dashboard consumers can keep using the legacy array response.
 - [Expo EAS authorization](expo-eas-authorization.md) — Replit’s Expo connection exposes launch logs but does not authenticate EAS CLI; remote builds require EXPO_TOKEN.
 - [ITEX mobile upload limit](itex-mobile-upload-limit.md) — Nginx must allow 20 MB request bodies so base64 field-report signatures/photos reach Express.
+- [Android build approval](android-build-approval.md) — Never submit an Expo/EAS APK build until the user explicitly instructs you to build it.

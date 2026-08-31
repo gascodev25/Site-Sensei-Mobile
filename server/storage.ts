@@ -40,6 +40,7 @@ import {
 import { generateOccurrences, isOccurrenceOnDay } from "@shared/recurrence";
 import { db } from "./db";
 import { eq, and, or, sql, desc, asc, ilike, lt, gte, lte, inArray, isNull, isNotNull, ne } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 export interface IStorage {
   // User operations (required for Replit Auth)
@@ -501,12 +502,20 @@ export class DatabaseStorage implements IStorage {
     }
 
     if (followUpOnly) {
-      conditions.push(sql`EXISTS (
-        SELECT 1
-        FROM services AS follow_up_service
-        WHERE follow_up_service.parent_service_id = ${services.id}
-          AND follow_up_service.is_follow_up = true
-          AND follow_up_service.status <> 'completed'
+      conditions.push(sql`(
+        EXISTS (
+          SELECT 1
+          FROM field_reports AS follow_up_report
+          WHERE follow_up_report.service_id = ${services.id}
+            AND follow_up_report.needs_follow_up = true
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM services AS follow_up_service
+          WHERE follow_up_service.parent_service_id = ${services.id}
+            AND follow_up_service.is_follow_up = true
+            AND follow_up_service.status <> 'completed'
+        )
       )`);
     }
 
@@ -1318,6 +1327,7 @@ export class DatabaseStorage implements IStorage {
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const dashboardServices = alias(services, "dashboard_service");
 
     const [
       allServices,
@@ -1332,12 +1342,26 @@ export class DatabaseStorage implements IStorage {
       )),
       // Keep all service-based dashboard counts in one database round trip.
       db.select({
-        servicesToday: sql<number>`count(*) filter (where ${services.installationDate} >= ${todayStart} and ${services.installationDate} < ${tomorrowStart})`,
-        activeContracts: sql<number>`count(*) filter (where ${services.type} = 'service_contract')`,
-        completedThisMonth: sql<number>`count(*) filter (where ${services.status} = 'completed' and ${services.completedAt} >= ${startOfMonth})`,
-        totalThisMonth: sql<number>`count(*) filter (where ${services.installationDate} >= ${startOfMonth})`,
-        pendingFollowUps: sql<number>`count(distinct case when ${services.isFollowUp} = true and ${services.status} <> 'completed' and ${services.parentServiceId} is not null then ${services.parentServiceId} end)`,
-      }).from(services),
+        servicesToday: sql<number>`count(*) filter (where ${dashboardServices.installationDate} >= ${todayStart} and ${dashboardServices.installationDate} < ${tomorrowStart})`,
+        activeContracts: sql<number>`count(*) filter (where ${dashboardServices.type} = 'service_contract')`,
+        completedThisMonth: sql<number>`count(*) filter (where ${dashboardServices.status} = 'completed' and ${dashboardServices.completedAt} >= ${startOfMonth})`,
+        totalThisMonth: sql<number>`count(*) filter (where ${dashboardServices.installationDate} >= ${startOfMonth})`,
+        pendingFollowUps: sql<number>`count(*) filter (where
+          exists (
+            select 1
+            from field_reports as follow_up_report
+            where follow_up_report.service_id = "dashboard_service"."id"
+              and follow_up_report.needs_follow_up = true
+          )
+          or exists (
+            select 1
+            from services as follow_up_service
+            where follow_up_service.parent_service_id = "dashboard_service"."id"
+              and follow_up_service.is_follow_up = true
+              and follow_up_service.status <> 'completed'
+          )
+        )`,
+      }).from(dashboardServices),
       db.select({ count: sql<number>`count(*)` }).from(consumables)
         .where(sql`${consumables.currentStock} < ${consumables.minStockLevel}`),
       db.select({ count: sql<number>`count(*)` }).from(equipment)
@@ -2096,6 +2120,7 @@ export class DatabaseStorage implements IStorage {
 
   async createFieldReport(report: InsertFieldReport): Promise<FieldReport> {
     const [created] = await db.insert(fieldReports).values(report).returning();
+    this.invalidateDashboardMetricsCache();
     return created;
   }
 
@@ -2105,6 +2130,7 @@ export class DatabaseStorage implements IStorage {
       .set({ ...report, updatedAt: new Date() })
       .where(eq(fieldReports.id, id))
       .returning();
+    this.invalidateDashboardMetricsCache();
     return updated;
   }
 
