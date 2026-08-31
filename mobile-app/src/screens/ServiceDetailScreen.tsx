@@ -56,6 +56,12 @@ export default function ServiceDetailScreen() {
   const intervalLabel = service.recurrencePattern?.interval
     ? `Every ${service.recurrencePattern.interval}`
     : 'Once-off';
+  const normalizedOccurrenceDate = occurrenceDate?.substring(0, 10);
+  const isCompleted =
+    service.status === 'completed' ||
+    (!!normalizedOccurrenceDate &&
+      service.occurrenceDatesInRange.some(date => date.substring(0, 10) === normalizedOccurrenceDate) &&
+      !service.pendingOccurrenceDates.some(date => date.substring(0, 10) === normalizedOccurrenceDate));
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
@@ -124,7 +130,8 @@ export default function ServiceDetailScreen() {
       )}
 
       <TouchableOpacity
-        style={styles.startButton}
+        style={[styles.startButton, isCompleted && styles.startButtonDisabled]}
+        disabled={isCompleted}
         onPress={() =>
           navigation.navigate('FieldCompletion', {
             service,
@@ -132,7 +139,9 @@ export default function ServiceDetailScreen() {
           })
         }
       >
-        <Text style={styles.startButtonText}>Start Service</Text>
+        <Text style={[styles.startButtonText, isCompleted && styles.startButtonTextDisabled]}>
+          Start Service
+        </Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -206,4 +215,6 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   startButtonText: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  startButtonDisabled: { backgroundColor: '#d1d5db' },
+  startButtonTextDisabled: { color: '#6b7280' },
 });
