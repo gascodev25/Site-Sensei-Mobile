@@ -1,6 +1,6 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
-import { storage } from "./storage";
+import { storage, type IStorage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { setupLocalAuth, hashPassword } from "./localAuth";
 import { 
@@ -27,6 +27,80 @@ import {
   isGoogleCalendarConfigured,
   getUpcomingOccurrenceDates,
 } from "./googleCalendar";
+
+type ServicesListStorage = Pick<
+  IStorage,
+  "getServicesPage" | "searchServices" | "getServicesByStatus" | "getServicesForDate" | "getServices"
+>;
+
+export function createServicesListHandler(
+  serviceStorage: ServicesListStorage = storage,
+) {
+  return async (req: Request, res: Response) => {
+    try {
+      const { status, date, search } = req.query;
+
+      // The paginated form is used by the Services page. Keep the legacy
+      // array response below for dashboard and other existing consumers.
+      const isPaginated = req.query.page !== undefined || req.query.pageSize !== undefined;
+      if (isPaginated) {
+        const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+        const requestedPageSize = Number.parseInt(String(req.query.pageSize || '24'), 10) || 24;
+        const pageSize = Math.min(100, Math.max(1, requestedPageSize));
+        const teamIdParam = req.query.teamId;
+        const teamId = teamIdParam && typeof teamIdParam === 'string' && teamIdParam !== 'all'
+          ? Number.parseInt(teamIdParam, 10)
+          : undefined;
+        if (teamId !== undefined && (!Number.isInteger(teamId) || teamId <= 0)) {
+          return res.status(400).json({ message: "Invalid team ID" });
+        }
+
+        const parseDate = (value: unknown) => {
+          if (typeof value !== 'string' || !value) return undefined;
+          const parsed = new Date(value);
+          return Number.isNaN(parsed.getTime()) ? null : parsed;
+        };
+        const startDate = parseDate(req.query.startDate);
+        const endDate = parseDate(req.query.endDate);
+        if (startDate === null || endDate === null) {
+          return res.status(400).json({ message: "Invalid service date range" });
+        }
+
+        const result = await serviceStorage.getServicesPage({
+          page,
+          pageSize,
+          search: typeof search === 'string' ? search : undefined,
+          status: typeof status === 'string' && status !== 'all' ? status : undefined,
+          teamId,
+          tag: typeof req.query.tag === 'string' && req.query.tag !== 'all' ? req.query.tag : undefined,
+          startDate,
+          endDate,
+          followUpOnly: req.query.followUpOnly === 'true',
+          includeStockSummary: req.query.includeStockSummary !== 'false',
+        });
+
+        return res.json(result);
+      }
+
+      let services;
+
+      if (search && typeof search === 'string') {
+        services = await serviceStorage.searchServices(search);
+      } else if (status && typeof status === 'string') {
+        services = await serviceStorage.getServicesByStatus(status);
+      } else if (date && typeof date === 'string') {
+        services = await serviceStorage.getServicesForDate(new Date(date));
+      } else {
+        services = await serviceStorage.getServices();
+      }
+
+      res.json(services);
+    } catch (error) {
+      console.error("Error fetching services:", error);
+      res.status(500).json({ message: "Failed to fetch services" });
+    }
+  };
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
@@ -862,70 +936,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Services routes
-  app.get('/api/services', isAuthenticated, async (req, res) => {
-    try {
-      const { status, date, search } = req.query;
-
-      // The paginated form is used by the Services page. Keep the legacy
-      // array response below for dashboard and other existing consumers.
-      const isPaginated = req.query.page !== undefined || req.query.pageSize !== undefined;
-      if (isPaginated) {
-        const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
-        const requestedPageSize = Number.parseInt(String(req.query.pageSize || '24'), 10) || 24;
-        const pageSize = Math.min(100, Math.max(1, requestedPageSize));
-        const teamIdParam = req.query.teamId;
-        const teamId = teamIdParam && typeof teamIdParam === 'string' && teamIdParam !== 'all'
-          ? Number.parseInt(teamIdParam, 10)
-          : undefined;
-        if (teamId !== undefined && (!Number.isInteger(teamId) || teamId <= 0)) {
-          return res.status(400).json({ message: "Invalid team ID" });
-        }
-
-        const parseDate = (value: unknown) => {
-          if (typeof value !== 'string' || !value) return undefined;
-          const parsed = new Date(value);
-          return Number.isNaN(parsed.getTime()) ? null : parsed;
-        };
-        const startDate = parseDate(req.query.startDate);
-        const endDate = parseDate(req.query.endDate);
-        if (startDate === null || endDate === null) {
-          return res.status(400).json({ message: "Invalid service date range" });
-        }
-
-        const result = await storage.getServicesPage({
-          page,
-          pageSize,
-          search: typeof search === 'string' ? search : undefined,
-          status: typeof status === 'string' && status !== 'all' ? status : undefined,
-          teamId,
-          tag: typeof req.query.tag === 'string' && req.query.tag !== 'all' ? req.query.tag : undefined,
-          startDate,
-          endDate,
-          followUpOnly: req.query.followUpOnly === 'true',
-          includeStockSummary: req.query.includeStockSummary !== 'false',
-        });
-
-        return res.json(result);
-      }
-
-      let services;
-
-      if (search && typeof search === 'string') {
-        services = await storage.searchServices(search);
-      } else if (status && typeof status === 'string') {
-        services = await storage.getServicesByStatus(status);
-      } else if (date && typeof date === 'string') {
-        services = await storage.getServicesForDate(new Date(date));
-      } else {
-        services = await storage.getServices();
-      }
-
-      res.json(services);
-    } catch (error) {
-      console.error("Error fetching services:", error);
-      res.status(500).json({ message: "Failed to fetch services" });
-    }
-  });
+  app.get('/api/services', isAuthenticated, createServicesListHandler());
 
   app.get('/api/services/ready-for-invoicing', isAuthenticated, async (req, res) => {
     try {
