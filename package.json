@@ -9,7 +9,8 @@
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc",
     "test": "node --import tsx --test tests/*.test.ts",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "perf:service-history": "node --import tsx scripts/check-service-history-performance.ts"
   },
   "dependencies": {
     "@expo/ngrok": "^4.1.3",

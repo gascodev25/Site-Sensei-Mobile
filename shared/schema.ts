@@ -132,40 +132,50 @@ export const teamAssignments = pgTable("team_assignments", {
 });
 
 // Services
-export const services = pgTable("services", {
-  id: serial("id").primaryKey(),
-  clientId: integer("client_id").references(() => clients.id).notNull(),
-  type: varchar("type", { length: 20 }).default("installation"), // 'installation', 'service_contract', 'once_off'
-  installationDate: timestamp("installation_date"),
-  teamId: integer("team_id").references(() => serviceTeams.id),
-  status: varchar("status", { length: 20 }).default("scheduled"), // 'scheduled', 'completed', 'missed'
-  recurrencePattern: jsonb("recurrence_pattern"), // { interval: '30d', end_date: '2026-01-01' }
-  originalServiceId: integer("original_service_id").references(() => services.id), // For tracking split series
-  splitFromDate: varchar("split_from_date", { length: 20 }), // ISO date string when this service was split from parent
-  excludedDates: jsonb("excluded_dates").$type<string[]>().default([]), // Array of ISO date strings to skip
-  completedDates: jsonb("completed_dates").$type<string[]>().default([]), // Array of ISO date strings for completed occurrences
-  invoicedDates: jsonb("invoiced_dates").$type<string[]>().default([]), // Array of ISO date strings for invoiced occurrences (recurring services)
-  contractLengthMonths: integer("contract_length_months"),
-  createdAt: timestamp("created_at").defaultNow(),
-  completedAt: timestamp("completed_at"),
-  markedForInvoicing: boolean("marked_for_invoicing").default(false),
-  invoicedStatus: varchar("invoiced_status", { length: 20 }).default("not_ready"), // 'not_ready', 'ready', 'invoiced'
-  invoicedBy: varchar("invoiced_by").references(() => users.id),
-  lastInvoiceSync: timestamp("last_invoice_sync"),
-  servicePriority: varchar("service_priority", { length: 20 }).default("Routine"),
-  serviceTag: varchar("service_tag", { length: 50 }), // 'Hygiene', 'Pest Control', 'Deep Clean'
-  comments: text("comments"),
-  estimatedDuration: integer("estimated_duration").default(60),
-  checkInTime: timestamp("check_in_time"),
-  checkOutTime: timestamp("check_out_time"),
-  clientSignatureUrl: varchar("client_signature_url", { length: 500 }),
-  signedBy: varchar("signed_by", { length: 100 }),
-  locationVerified: boolean("location_verified").default(false),
-  invoiceNumber: varchar("invoice_number", { length: 100 }),
-  invoiceNumbersByDate: jsonb("invoice_numbers_by_date").$type<Record<string, string>>().default({}),
-  parentServiceId: integer("parent_service_id").references((): any => services.id), // For follow-up visits
-  isFollowUp: boolean("is_follow_up").default(false),
-});
+export const services = pgTable(
+  "services",
+  {
+    id: serial("id").primaryKey(),
+    clientId: integer("client_id").references(() => clients.id).notNull(),
+    type: varchar("type", { length: 20 }).default("installation"), // 'installation', 'service_contract', 'once_off'
+    installationDate: timestamp("installation_date"),
+    teamId: integer("team_id").references(() => serviceTeams.id),
+    status: varchar("status", { length: 20 }).default("scheduled"), // 'scheduled', 'completed', 'missed'
+    recurrencePattern: jsonb("recurrence_pattern"), // { interval: '30d', end_date: '2026-01-01' }
+    originalServiceId: integer("original_service_id").references((): any => services.id), // For tracking split series
+    splitFromDate: varchar("split_from_date", { length: 20 }), // ISO date string when this service was split from parent
+    excludedDates: jsonb("excluded_dates").$type<string[]>().default([]), // Array of ISO date strings to skip
+    completedDates: jsonb("completed_dates").$type<string[]>().default([]), // Array of ISO date strings for completed occurrences
+    invoicedDates: jsonb("invoiced_dates").$type<string[]>().default([]), // Array of ISO date strings for invoiced occurrences (recurring services)
+    contractLengthMonths: integer("contract_length_months"),
+    createdAt: timestamp("created_at").defaultNow(),
+    completedAt: timestamp("completed_at"),
+    markedForInvoicing: boolean("marked_for_invoicing").default(false),
+    invoicedStatus: varchar("invoiced_status", { length: 20 }).default("not_ready"), // 'not_ready', 'ready', 'invoiced'
+    invoicedBy: varchar("invoiced_by").references(() => users.id),
+    lastInvoiceSync: timestamp("last_invoice_sync"),
+    servicePriority: varchar("service_priority", { length: 20 }).default("Routine"),
+    serviceTag: varchar("service_tag", { length: 50 }), // 'Hygiene', 'Pest Control', 'Deep Clean'
+    comments: text("comments"),
+    estimatedDuration: integer("estimated_duration").default(60),
+    checkInTime: timestamp("check_in_time"),
+    checkOutTime: timestamp("check_out_time"),
+    clientSignatureUrl: varchar("client_signature_url", { length: 500 }),
+    signedBy: varchar("signed_by", { length: 100 }),
+    locationVerified: boolean("location_verified").default(false),
+    invoiceNumber: varchar("invoice_number", { length: 100 }),
+    invoiceNumbersByDate: jsonb("invoice_numbers_by_date").$type<Record<string, string>>().default({}),
+    parentServiceId: integer("parent_service_id").references((): any => services.id), // For follow-up visits
+    isFollowUp: boolean("is_follow_up").default(false),
+  },
+  (table) => [
+    // The history query always sorts by date/id; the filtered variants can
+    // seek directly to the requested team or tag before applying that order.
+    index("services_installation_date_id_idx").on(table.installationDate, table.id),
+    index("services_team_installation_date_id_idx").on(table.teamId, table.installationDate, table.id),
+    index("services_tag_installation_date_id_idx").on(table.serviceTag, table.installationDate, table.id),
+  ],
+);
 
 // Service-Stock Assignment
 export const serviceStockIssued = pgTable("service_stock_issued", {
