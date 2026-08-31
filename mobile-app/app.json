@@ -2,7 +2,7 @@
   "expo": {
     "name": "ACGWorks Field",
     "slug": "site-sensei-mobile",
-    "version": "1.0.17",
+    "version": "1.0.18",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -20,9 +20,8 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "versionCode": 18,
-      "newArchEnabled": false,
-      "usesCleartextTraffic": true
+      "versionCode": 19,
+      "newArchEnabled": false
     },
     "plugins": [
       [

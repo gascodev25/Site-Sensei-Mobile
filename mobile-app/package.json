@@ -5,8 +5,10 @@
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
-    "build:android": "eas build --platform android --profile production",
-    "build:android:clean": "eas build --platform android --profile production --clear-cache"
+    "build:android": "eas build --platform android --profile preview",
+    "build:android:clean": "eas build --platform android --profile preview --clear-cache",
+    "build:android:dev-client": "eas build --platform android --profile development",
+    "build:android:production": "eas build --platform android --profile production"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "1.23.1",
@@ -19,7 +21,6 @@
     "expo-build-properties": "~0.13.3",
     "expo-camera": "~16.0.18",
     "expo-image-picker": "~16.0.6",
-    "expo-modules-core": "~2.2.3",
     "expo-splash-screen": "~0.29.24",
     "expo-status-bar": "~2.0.0",
     "react": "18.3.1",

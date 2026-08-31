@@ -14,7 +14,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
-import SignatureCanvas from 'react-native-signature-canvas';
+import SignatureCanvas, { type SignatureViewRef } from 'react-native-signature-canvas';
 import * as ImagePicker from 'expo-image-picker';
 import { submitFieldReport, type MobileService } from '../api/client';
 import type { RootStackParamList } from '../navigation/RootNavigator';
@@ -33,11 +33,6 @@ type Photo = {
   dataUrl: string;
   comment: string;
   timestamp: string;
-};
-
-type SignatureCanvasRef = {
-  clearSignature: () => void;
-  readSignature: () => void;
 };
 
 const STEPS = ['Consumables', 'Team Signature', 'Client Signature', 'Photos', 'Review'];
@@ -66,8 +61,8 @@ export default function FieldCompletionScreen() {
   const [needsFollowUp, setNeedsFollowUp] = useState(false);
   const [newPhotoComment, setNewPhotoComment] = useState('');
 
-  const teamSigRef = useRef<SignatureCanvasRef>(null);
-  const clientSigRef = useRef<SignatureCanvasRef>(null);
+  const teamSigRef = useRef<SignatureViewRef>(null);
+  const clientSigRef = useRef<SignatureViewRef>(null);
 
   function updateActualQty(id: number, value: string) {
     const qty = parseInt(value) || 0;
@@ -330,7 +325,7 @@ function SignatureStep({
   onClear,
 }: {
   title: string;
-  sigRef: React.RefObject<SignatureCanvasRef>;
+  sigRef: React.RefObject<SignatureViewRef>;
   currentSig: string;
   onSign: (sig: string) => void;
   onClear: () => void;
