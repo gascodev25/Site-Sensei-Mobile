@@ -273,17 +273,22 @@ export async function wasClientServiceReportSent(messageId: string): Promise<str
 export async function verifyGoogleWorkspaceEmailAccess(): Promise<boolean> {
   const emailAddress = await getGoogleWorkspaceEmailAddress();
   if (emailAddress?.toLowerCase() === SERVICE_REPORT_SENDER) return true;
-  const gmail = getGmailClient();
-  const sendAs = await gmail.users.settings.sendAs.list({ userId: "me" });
-  return !!sendAs.data.sendAs?.some(
-    identity => identity.sendAsEmail?.toLowerCase() === SERVICE_REPORT_SENDER,
-  );
+  const sendAsAddresses = await getGoogleWorkspaceSendAsAddresses();
+  return sendAsAddresses.some(address => address.toLowerCase() === SERVICE_REPORT_SENDER);
 }
 
 export async function getGoogleWorkspaceEmailAddress(): Promise<string | null> {
   const gmail = getGmailClient();
   const result = await gmail.users.getProfile({ userId: "me" });
   return result.data.emailAddress || null;
+}
+
+export async function getGoogleWorkspaceSendAsAddresses(): Promise<string[]> {
+  const gmail = getGmailClient();
+  const sendAs = await gmail.users.settings.sendAs.list({ userId: "me" });
+  return (sendAs.data.sendAs || [])
+    .map(identity => identity.sendAsEmail)
+    .filter((address): address is string => !!address);
 }
 
 export async function sendClientServiceReport(
