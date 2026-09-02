@@ -53,6 +53,7 @@ export const clients = pgTable("clients", {
   country: varchar("country", { length: 100 }).default("South Africa"),
   contactPerson: varchar("contact_person", { length: 100 }),
   phone: varchar("phone", { length: 20 }),
+  email: varchar("email", { length: 320 }),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -217,6 +218,26 @@ export const fieldReports = pgTable("field_reports", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Durable delivery state for client-facing reports generated from mobile completions
+export const fieldReportEmailDeliveries = pgTable("field_report_email_deliveries", {
+  id: serial("id").primaryKey(),
+  serviceId: integer("service_id").references(() => services.id).notNull(),
+  completionDate: varchar("completion_date", { length: 20 }).notNull(),
+  recipientEmail: varchar("recipient_email", { length: 320 }),
+  status: varchar("status", { length: 40 }).notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  lastAttemptAt: timestamp("last_attempt_at"),
+  nextAttemptAt: timestamp("next_attempt_at"),
+  sentAt: timestamp("sent_at"),
+  providerMessageId: varchar("provider_message_id", { length: 255 }),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("field_report_email_service_date_unique").on(table.serviceId, table.completionDate),
+  index("field_report_email_status_idx").on(table.status, table.nextAttemptAt),
+]);
+
 // Google Calendar Event ID tracking
 export const googleCalendarEventIds = pgTable("google_calendar_event_ids", {
   id: serial("id").primaryKey(),
@@ -323,6 +344,11 @@ export const insertClientSchema = createInsertSchema(clients).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  email: z.preprocess(
+    value => value === "" ? null : value,
+    z.string().email("Invalid email address").max(320).nullable().optional(),
+  ),
 });
 
 export const insertEquipmentSchema = createInsertSchema(equipment).omit({
@@ -432,3 +458,5 @@ export type ServiceCompletion = z.infer<typeof serviceCompletionSchema>;
 export type AuditLogEntry = typeof auditLog.$inferSelect;
 export type FieldReport = typeof fieldReports.$inferSelect;
 export type InsertFieldReport = z.infer<typeof insertFieldReportSchema>;
+export type FieldReportEmailDelivery = typeof fieldReportEmailDeliveries.$inferSelect;
+export type InsertFieldReportEmailDelivery = typeof fieldReportEmailDeliveries.$inferInsert;

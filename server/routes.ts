@@ -27,6 +27,12 @@ import {
   isGoogleCalendarConfigured,
   getUpcomingOccurrenceDates,
 } from "./googleCalendar";
+import {
+  processPendingFieldReportEmails,
+  queueFieldReportEmail,
+  refreshClientReportEmailDeliveries,
+  startFieldReportEmailWorker,
+} from "./fieldReportEmailWorker";
 
 type ServicesListStorage = Pick<
   IStorage,
@@ -106,6 +112,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
   await setupLocalAuth();
+  startFieldReportEmailWorker(storage);
 
   // Startup reconciliation: ensure every field report has its completion date
   // reflected in the parent service's completedDates array.
@@ -576,6 +583,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id);
       const clientData = insertClientSchema.partial().parse(req.body);
       const client = await storage.updateClient(id, clientData);
+      if (Object.prototype.hasOwnProperty.call(clientData, "email")) {
+        await refreshClientReportEmailDeliveries(storage, client.id, client.email);
+        processPendingFieldReportEmails(storage).catch(error => {
+          console.error("[FieldReportEmail] Delivery cycle after client update failed:", error);
+        });
+      }
 
       // Audit log
       await storage.createAuditLog({
@@ -2611,6 +2624,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       });
 
+      const reportClient = await storage.getClient(service.clientId);
+      await queueFieldReportEmail(storage, service, fieldReport, reportClient);
+      processPendingFieldReportEmails(storage).catch(error => {
+        console.error("[FieldReportEmail] Immediate delivery cycle failed:", error);
+      });
+
       res.status(existing ? 200 : 201).json(fieldReport);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -2660,7 +2679,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!report) {
           return res.status(404).json({ message: "Field report not found" });
         }
-        return res.json(report);
+        const emailDelivery = await storage.getFieldReportEmailDelivery(serviceId, report.completionDate);
+        return res.json({ ...report, emailDelivery: emailDelivery ?? null });
       }
 
       // Without a date, return the latest report for this service
@@ -2668,7 +2688,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!report) {
         return res.status(404).json({ message: "No field reports found for this service" });
       }
-      res.json(report);
+      const emailDelivery = await storage.getFieldReportEmailDelivery(serviceId, report.completionDate);
+      res.json({ ...report, emailDelivery: emailDelivery ?? null });
     } catch (error) {
       console.error("Error fetching field report:", error);
       res.status(500).json({ message: "Failed to fetch field report" });

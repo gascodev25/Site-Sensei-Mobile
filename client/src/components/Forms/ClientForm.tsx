@@ -31,6 +31,7 @@ export default function ClientForm({ client, onSuccess, onCancel }: ClientFormPr
       country: client?.country || "South Africa",
       contactPerson: client?.contactPerson || "",
       phone: client?.phone || "",
+      email: client?.email || "",
     },
   });
 
@@ -175,6 +176,26 @@ export default function ClientForm({ client, onSuccess, onCancel }: ClientFormPr
               <FormLabel>Phone</FormLabel>
               <FormControl>
                 <Input placeholder="Phone number" {...field} data-testid="input-phone" />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="email"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Service Report Email</FormLabel>
+              <FormControl>
+                <Input
+                  type="email"
+                  placeholder="client@example.com"
+                  {...field}
+                  value={field.value ?? ""}
+                  data-testid="input-client-email"
+                />
               </FormControl>
               <FormMessage />
             </FormItem>

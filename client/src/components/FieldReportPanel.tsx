@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, AlertTriangle, Camera, FileText, User, CheckCircle, Printer, CalendarClock } from "lucide-react";
+import { ChevronDown, ChevronUp, AlertTriangle, Camera, FileText, User, CheckCircle, Printer, CalendarClock, MailCheck, MailWarning } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { FieldReport } from "@shared/schema";
@@ -10,6 +10,22 @@ interface FieldReportPanelProps {
   occurrenceDate?: string;
   defaultExpanded?: boolean;
   clientName?: string;
+}
+
+function escapeReportHtml(value: unknown): string {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function safeReportImage(dataUrl: string | null | undefined): string | null {
+  if (!dataUrl) return null;
+  return /^data:image\/(?:png|jpe?g|webp);base64,[a-z0-9+/=\s]+$/i.test(dataUrl)
+    ? dataUrl
+    : null;
 }
 
 function printReport(report: FieldReport, clientName?: string, occurrenceDate?: string) {
@@ -28,45 +44,27 @@ function printReport(report: FieldReport, clientName?: string, occurrenceDate?: 
 
   const consumablesHtml = consumables.length > 0 ? `
     <h3 style="font-size:14px;font-weight:600;color:#374151;margin:20px 0 8px;">Consumables Used</h3>
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      <thead>
-        <tr style="background:#f3f4f6;">
-          <th style="text-align:left;padding:8px 12px;border:1px solid #e5e7eb;">Item</th>
-          <th style="text-align:center;padding:8px 12px;border:1px solid #e5e7eb;">Planned</th>
-          <th style="text-align:center;padding:8px 12px;border:1px solid #e5e7eb;">Actual</th>
-          <th style="text-align:center;padding:8px 12px;border:1px solid #e5e7eb;">Difference</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${consumables.map(c => {
-          const diff = c.actualQty - c.plannedQty;
-          const rowStyle = diff !== 0 ? "background:#fffbeb;" : "";
-          const diffStyle = diff !== 0 ? "color:#d97706;font-weight:600;" : "color:#9ca3af;";
-          return `<tr style="${rowStyle}">
-            <td style="padding:7px 12px;border:1px solid #e5e7eb;">${c.name}</td>
-            <td style="text-align:center;padding:7px 12px;border:1px solid #e5e7eb;">${c.plannedQty}</td>
-            <td style="text-align:center;padding:7px 12px;border:1px solid #e5e7eb;">${c.actualQty}</td>
-            <td style="text-align:center;padding:7px 12px;border:1px solid #e5e7eb;${diffStyle}">${diff > 0 ? "+" + diff : diff === 0 ? "—" : diff}</td>
-          </tr>`;
-        }).join("")}
-      </tbody>
-    </table>` : "";
+    <ul style="font-size:13px;margin:0;padding-left:22px;">
+      ${consumables.map(c => `<li style="padding:3px 0;">${escapeReportHtml(c.name)}</li>`).join("")}
+    </ul>` : "";
 
-  const sigsHtml = (report.teamSignature || report.clientSignature) ? `
+  const teamSignature = safeReportImage(report.teamSignature);
+  const clientSignature = safeReportImage(report.clientSignature);
+  const sigsHtml = (teamSignature || clientSignature) ? `
     <h3 style="font-size:14px;font-weight:600;color:#374151;margin:20px 0 8px;">Signatures</h3>
     <div style="display:flex;gap:24px;">
-      ${report.teamSignature ? `<div style="flex:1;">
+      ${teamSignature ? `<div style="flex:1;">
         <p style="font-size:12px;color:#6b7280;margin-bottom:4px;font-weight:600;">TEAM MEMBER</p>
-        ${report.teamMemberName ? `<p style="font-size:13px;color:#111827;margin:0 0 4px;">${report.teamMemberName}</p>` : ""}
+        ${report.teamMemberName ? `<p style="font-size:13px;color:#111827;margin:0 0 4px;">${escapeReportHtml(report.teamMemberName)}</p>` : ""}
         <div style="border:1px solid #e5e7eb;border-radius:6px;padding:4px;background:#fff;max-width:200px;">
-          <img src="${report.teamSignature}" alt="Team signature" style="width:100%;height:80px;object-fit:contain;" />
+          <img src="${teamSignature}" alt="Team signature" style="width:100%;height:80px;object-fit:contain;" />
         </div>
       </div>` : ""}
-      ${report.clientSignature ? `<div style="flex:1;">
+      ${clientSignature ? `<div style="flex:1;">
         <p style="font-size:12px;color:#6b7280;margin-bottom:4px;font-weight:600;">CLIENT</p>
-        ${report.clientSignerName ? `<p style="font-size:13px;color:#111827;margin:0 0 4px;">${report.clientSignerName}</p>` : ""}
+        ${report.clientSignerName ? `<p style="font-size:13px;color:#111827;margin:0 0 4px;">${escapeReportHtml(report.clientSignerName)}</p>` : ""}
         <div style="border:1px solid #e5e7eb;border-radius:6px;padding:4px;background:#fff;max-width:200px;">
-          <img src="${report.clientSignature}" alt="Client signature" style="width:100%;height:80px;object-fit:contain;" />
+          <img src="${clientSignature}" alt="Client signature" style="width:100%;height:80px;object-fit:contain;" />
         </div>
       </div>` : ""}
     </div>` : "";
@@ -74,25 +72,29 @@ function printReport(report: FieldReport, clientName?: string, occurrenceDate?: 
   const photosHtml = photos.length > 0 ? `
     <h3 style="font-size:14px;font-weight:600;color:#374151;margin:20px 0 8px;">Site Photos (${photos.length})</h3>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
-      ${photos.map((p, i) => `
+      ${photos.map((p, i) => {
+        const image = safeReportImage(p.dataUrl);
+        if (!image) return "";
+        return `
         <div style="border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;">
-          <img src="${p.dataUrl}" alt="Photo ${i + 1}" style="width:100%;aspect-ratio:1;object-fit:cover;" />
-          ${p.comment ? `<p style="font-size:11px;color:#374151;padding:4px 6px;margin:0;background:#f9fafb;">${p.comment}</p>` : ""}
+          <img src="${image}" alt="Photo ${i + 1}" style="width:100%;aspect-ratio:1;object-fit:cover;" />
+          ${p.comment ? `<p style="font-size:11px;color:#374151;padding:4px 6px;margin:0;background:#f9fafb;">${escapeReportHtml(p.comment)}</p>` : ""}
           <p style="font-size:10px;color:#9ca3af;padding:2px 6px 4px;margin:0;background:#f9fafb;">
             ${new Date(p.timestamp).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}
           </p>
-        </div>`).join("")}
+        </div>`;
+      }).join("")}
     </div>` : "";
 
   const notesHtml = report.notes ? `
     <h3 style="font-size:14px;font-weight:600;color:#374151;margin:20px 0 8px;">Notes</h3>
-    <p style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:10px 14px;font-size:13px;color:#374151;margin:0;">${report.notes}</p>` : "";
+    <p style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:10px 14px;font-size:13px;color:#374151;margin:0;white-space:pre-wrap;">${escapeReportHtml(report.notes)}</p>` : "";
 
   const html = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Service Report — ${clientName ?? "Client"} — ${formattedDate}</title>
+  <title>Service Report — ${escapeReportHtml(clientName ?? "Client")} — ${escapeReportHtml(formattedDate)}</title>
   <style>
     body { font-family: Arial, sans-serif; color: #111827; padding: 32px; max-width: 780px; margin: 0 auto; }
     @media print { body { padding: 16px; } }
@@ -102,7 +104,7 @@ function printReport(report: FieldReport, clientName?: string, occurrenceDate?: 
   <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #1e40af;padding-bottom:12px;margin-bottom:16px;">
     <div>
       <h1 style="font-size:20px;font-weight:700;color:#1e40af;margin:0;">Service Completion Report</h1>
-      <p style="color:#6b7280;font-size:13px;margin:4px 0 0;">${clientName ? `Client: <strong>${clientName}</strong> &nbsp;|&nbsp;` : ""}Date: <strong>${formattedDate}</strong>${report.hasAdjustments ? ' &nbsp;|&nbsp; <span style="color:#d97706;">⚠ Consumable adjustments made</span>' : ""}</p>
+      <p style="color:#6b7280;font-size:13px;margin:4px 0 0;">${clientName ? `Client: <strong>${escapeReportHtml(clientName)}</strong> &nbsp;|&nbsp;` : ""}Date: <strong>${escapeReportHtml(formattedDate)}</strong></p>
     </div>
   </div>
   ${consumablesHtml}
@@ -123,6 +125,15 @@ function printReport(report: FieldReport, clientName?: string, occurrenceDate?: 
   }
 }
 
+type FieldReportWithEmailDelivery = FieldReport & {
+  emailDelivery?: {
+    status: string;
+    recipientEmail: string | null;
+    sentAt: string | null;
+    lastError: string | null;
+  } | null;
+};
+
 export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExpanded = false, clientName }: FieldReportPanelProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [expandedPhotos, setExpandedPhotos] = useState(false);
@@ -131,13 +142,13 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
     ? `/api/field-reports/${serviceId}?date=${occurrenceDate}`
     : `/api/field-reports/${serviceId}`;
 
-  const { data: report, isLoading, isError } = useQuery<FieldReport | null>({
+  const { data: report, isLoading, isError } = useQuery<FieldReportWithEmailDelivery | null>({
     queryKey: ["/api/field-reports", serviceId, occurrenceDate ?? "latest"],
-    queryFn: async (): Promise<FieldReport | null> => {
+    queryFn: async (): Promise<FieldReportWithEmailDelivery | null> => {
       const res = await fetch(url, { credentials: "include" });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error("Failed to fetch field report");
-      return res.json() as Promise<FieldReport>;
+      return res.json() as Promise<FieldReportWithEmailDelivery>;
     },
     retry: false,
   });
@@ -205,6 +216,18 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
             <Badge className="bg-blue-100 border-blue-400 text-blue-800 text-xs">
               <CalendarClock className="h-3 w-3 mr-1" />
               Follow-up needed
+            </Badge>
+          )}
+          {report.emailDelivery?.status === "sent" && (
+            <Badge className="bg-green-100 border-green-400 text-green-800 text-xs">
+              <MailCheck className="h-3 w-3 mr-1" />
+              Emailed
+            </Badge>
+          )}
+          {report.emailDelivery && report.emailDelivery.status !== "sent" && (
+            <Badge className="bg-amber-100 border-amber-400 text-amber-800 text-xs">
+              <MailWarning className="h-3 w-3 mr-1" />
+              Email {report.emailDelivery.status.startsWith("blocked") ? "blocked" : "pending"}
             </Badge>
           )}
           <span className="text-xs text-muted-foreground ml-1">{completedAt}</span>

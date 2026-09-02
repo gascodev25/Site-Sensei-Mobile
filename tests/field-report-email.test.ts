@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Client, FieldReport, Service } from "../shared/schema";
+import { insertClientSchema } from "../shared/schema";
+import {
+  buildRawServiceReportMessage,
+  getServiceReportMessageId,
+  renderClientServiceReport,
+  SERVICE_REPORT_SENDER,
+} from "../server/serviceReportEmail";
+import {
+  FIELD_REPORT_EMAIL_STATUSES,
+  getDeliveryFailureUpdate,
+  queueFieldReportEmail,
+  reconcileMissingFieldReportEmails,
+  refreshClientReportEmailDeliveries,
+} from "../server/fieldReportEmailWorker";
+import type { IStorage } from "../server/storage";
+
+const service = {
+  id: 42,
+  clientId: 7,
+  type: "service_contract",
+} as Service;
+
+const client = {
+  id: 7,
+  name: "Example Client",
+  email: "reports@example.com",
+  addressText: "1 Test Road",
+} as Client;
+
+const fieldReport = {
+  id: 99,
+  serviceId: 42,
+  completionDate: "2026-09-02",
+  actualConsumables: [
+    { id: 1, name: "Hand Soap", plannedQty: 98765, actualQty: 54321 },
+  ],
+  teamMemberName: "Staff <script>alert(1)</script>",
+  teamSignature: "data:image/png;base64,aGVsbG8=",
+  clientSignerName: "Client Signer",
+  notes: "All work completed.",
+  photos: [],
+} as FieldReport;
+
+test("client email accepts a valid address, allows blank legacy values, and rejects invalid input", () => {
+  const base = {
+    name: "Example",
+    addressText: "1 Test Road",
+    latitude: "-26.2041",
+    longitude: "28.0473",
+  };
+
+  assert.equal(insertClientSchema.parse({ ...base, email: "client@example.com" }).email, "client@example.com");
+  assert.equal(insertClientSchema.parse({ ...base, email: "" }).email, null);
+  assert.throws(() => insertClientSchema.parse({ ...base, email: "not-an-email" }));
+});
+
+test("client-facing service report lists consumable names without quantities", () => {
+  const rendered = renderClientServiceReport(service, client, fieldReport);
+
+  assert.match(rendered.html, /Hand Soap/);
+  assert.doesNotMatch(rendered.html, /98765|54321|Planned|Actual|Difference/);
+  assert.doesNotMatch(rendered.html, /<script>/);
+  assert.match(rendered.html, /Staff &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+
+  const messageId = getServiceReportMessageId(service.id, fieldReport.completionDate);
+  const raw = buildRawServiceReportMessage(client.email!, rendered, messageId);
+  const mime = Buffer.from(raw.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+  assert.match(mime, new RegExp(`From: ${SERVICE_REPORT_SENDER}`));
+  assert.match(mime, /To: reports@example.com/);
+  assert.match(mime, new RegExp(`Message-ID: <${messageId}>`));
+});
+
+test("email delivery is unique per service occurrence and records missing recipients", async () => {
+  const deliveries = new Map<string, any>();
+  const storage = {
+    async createFieldReportEmailDelivery(delivery: any) {
+      const key = `${delivery.serviceId}:${delivery.completionDate}`;
+      if (deliveries.has(key)) return undefined;
+      deliveries.set(key, delivery);
+      return delivery;
+    },
+  } as unknown as IStorage;
+
+  await queueFieldReportEmail(storage, service, fieldReport, client);
+  await queueFieldReportEmail(storage, service, fieldReport, client);
+  assert.equal(deliveries.size, 1);
+  assert.equal(deliveries.values().next().value.status, FIELD_REPORT_EMAIL_STATUSES.PENDING);
+
+  const secondReport = { ...fieldReport, completionDate: "2026-09-03" };
+  await queueFieldReportEmail(storage, service, secondReport, { ...client, email: null });
+  assert.equal(deliveries.size, 2);
+  assert.equal(
+    deliveries.get("42:2026-09-03").status,
+    FIELD_REPORT_EMAIL_STATUSES.BLOCKED_MISSING_RECIPIENT,
+  );
+});
+
+test("delivery failures retry with a delay and stop after the maximum attempt", () => {
+  const retry = getDeliveryFailureUpdate(1, new Error("temporary"), 1_000);
+  assert.equal(retry.status, FIELD_REPORT_EMAIL_STATUSES.RETRYABLE_FAILURE);
+  assert.equal(retry.nextAttemptAt?.getTime(), 121_000);
+  assert.equal(retry.lastError, "temporary");
+
+  const terminal = getDeliveryFailureUpdate(5, new Error("permanent"), 1_000);
+  assert.equal(terminal.status, FIELD_REPORT_EMAIL_STATUSES.FAILED);
+  assert.equal(terminal.nextAttemptAt, null);
+});
+
+test("startup reconciliation queues reports missing an outbox record", async () => {
+  const created: any[] = [];
+  const storage = {
+    async getFieldReportsMissingEmailDelivery() {
+      return [fieldReport];
+    },
+    async getService() {
+      return service;
+    },
+    async getClient() {
+      return client;
+    },
+    async createFieldReportEmailDelivery(delivery: any) {
+      created.push(delivery);
+      return delivery;
+    },
+  } as unknown as IStorage;
+
+  assert.equal(await reconcileMissingFieldReportEmails(storage), 1);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].status, FIELD_REPORT_EMAIL_STATUSES.PENDING);
+});
+
+test("adding a client email reactivates blocked and failed deliveries", async () => {
+  let update: any = null;
+  const storage = {
+    async refreshUnsentFieldReportEmailDeliveries(
+      clientId: number,
+      recipientEmail: string | null,
+      status: string,
+      lastError: string | null,
+    ) {
+      update = { clientId, recipientEmail, status, lastError };
+    },
+  } as unknown as IStorage;
+
+  await refreshClientReportEmailDeliveries(storage, 7, "new@example.com");
+  assert.deepEqual(update, {
+    clientId: 7,
+    recipientEmail: "new@example.com",
+    status: FIELD_REPORT_EMAIL_STATUSES.PENDING,
+    lastError: null,
+  });
+});

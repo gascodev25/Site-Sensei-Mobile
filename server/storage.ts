@@ -13,6 +13,7 @@ import {
   templateConsumables,
   equipmentConsumables,
   fieldReports,
+  fieldReportEmailDeliveries,
   googleCalendarEventIds,
   type User,
   type UpsertUser,
@@ -36,6 +37,8 @@ import {
   type EquipmentWithConsumables,
   type FieldReport,
   type InsertFieldReport,
+  type FieldReportEmailDelivery,
+  type InsertFieldReportEmailDelivery,
 } from "@shared/schema";
 import { generateOccurrences, isOccurrenceOnDay } from "@shared/recurrence";
 import { db } from "./db";
@@ -147,6 +150,13 @@ export interface IStorage {
   getFieldReportById(id: number): Promise<FieldReport | undefined>;
   getFieldReportOccurrenceFlags(serviceIds: number[]): Promise<{ serviceId: number; hasAdjustments: boolean; needsFollowUp: boolean; completionDate: string }[]>;
   getMobileServices(teamId: number | null, range: 'today' | 'week' | 'month'): Promise<any[]>;
+  createFieldReportEmailDelivery(delivery: InsertFieldReportEmailDelivery): Promise<FieldReportEmailDelivery | undefined>;
+  getFieldReportEmailDelivery(serviceId: number, completionDate: string): Promise<FieldReportEmailDelivery | undefined>;
+  getPendingFieldReportEmailDeliveries(limit: number): Promise<FieldReportEmailDelivery[]>;
+  claimFieldReportEmailDelivery(id: number): Promise<FieldReportEmailDelivery | undefined>;
+  updateFieldReportEmailDelivery(id: number, delivery: Partial<InsertFieldReportEmailDelivery>): Promise<FieldReportEmailDelivery>;
+  getFieldReportsMissingEmailDelivery(limit: number): Promise<FieldReport[]>;
+  refreshUnsentFieldReportEmailDeliveries(clientId: number, recipientEmail: string | null, status: string, lastError: string | null): Promise<void>;
 
   // Invoicing operations
   getCompletedServices(interval?: string): Promise<(Service & { clientName: string; occurrenceDate?: string })[]>;
@@ -2182,6 +2192,143 @@ export class DatabaseStorage implements IStorage {
       needsFollowUp: row.needsFollowUp ?? false,
       completionDate: row.completionDate,
     }));
+  }
+
+  async createFieldReportEmailDelivery(delivery: InsertFieldReportEmailDelivery): Promise<FieldReportEmailDelivery | undefined> {
+    const [created] = await db
+      .insert(fieldReportEmailDeliveries)
+      .values(delivery)
+      .onConflictDoNothing({
+        target: [fieldReportEmailDeliveries.serviceId, fieldReportEmailDeliveries.completionDate],
+      })
+      .returning();
+    return created;
+  }
+
+  async getFieldReportEmailDelivery(serviceId: number, completionDate: string): Promise<FieldReportEmailDelivery | undefined> {
+    const [delivery] = await db
+      .select()
+      .from(fieldReportEmailDeliveries)
+      .where(and(
+        eq(fieldReportEmailDeliveries.serviceId, serviceId),
+        eq(fieldReportEmailDeliveries.completionDate, completionDate),
+      ));
+    return delivery;
+  }
+
+  async getPendingFieldReportEmailDeliveries(limit: number): Promise<FieldReportEmailDelivery[]> {
+    const now = new Date();
+    const staleSendingCutoff = new Date(now.getTime() - 15 * 60 * 1000);
+    return await db
+      .select()
+      .from(fieldReportEmailDeliveries)
+      .where(or(
+        and(
+          or(
+            eq(fieldReportEmailDeliveries.status, "pending"),
+            eq(fieldReportEmailDeliveries.status, "retryable_failure"),
+          ),
+          or(
+            isNull(fieldReportEmailDeliveries.nextAttemptAt),
+            lte(fieldReportEmailDeliveries.nextAttemptAt, now),
+          ),
+        ),
+        and(
+          eq(fieldReportEmailDeliveries.status, "sending"),
+          lte(fieldReportEmailDeliveries.lastAttemptAt, staleSendingCutoff),
+        ),
+      ))
+      .orderBy(asc(fieldReportEmailDeliveries.createdAt))
+      .limit(limit);
+  }
+
+  async claimFieldReportEmailDelivery(id: number): Promise<FieldReportEmailDelivery | undefined> {
+    const now = new Date();
+    const staleSendingCutoff = new Date(now.getTime() - 15 * 60 * 1000);
+    const [claimed] = await db
+      .update(fieldReportEmailDeliveries)
+      .set({
+        status: "sending",
+        attempts: sql`${fieldReportEmailDeliveries.attempts} + 1`,
+        lastAttemptAt: now,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(fieldReportEmailDeliveries.id, id),
+        or(
+          and(
+            or(
+              eq(fieldReportEmailDeliveries.status, "pending"),
+              eq(fieldReportEmailDeliveries.status, "retryable_failure"),
+            ),
+            or(
+              isNull(fieldReportEmailDeliveries.nextAttemptAt),
+              lte(fieldReportEmailDeliveries.nextAttemptAt, now),
+            ),
+          ),
+          and(
+            eq(fieldReportEmailDeliveries.status, "sending"),
+            lte(fieldReportEmailDeliveries.lastAttemptAt, staleSendingCutoff),
+          ),
+        ),
+      ))
+      .returning();
+    return claimed;
+  }
+
+  async updateFieldReportEmailDelivery(
+    id: number,
+    delivery: Partial<InsertFieldReportEmailDelivery>,
+  ): Promise<FieldReportEmailDelivery> {
+    const [updated] = await db
+      .update(fieldReportEmailDeliveries)
+      .set({ ...delivery, updatedAt: new Date() })
+      .where(eq(fieldReportEmailDeliveries.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getFieldReportsMissingEmailDelivery(limit: number): Promise<FieldReport[]> {
+    const rows = await db
+      .select({ report: fieldReports })
+      .from(fieldReports)
+      .leftJoin(
+        fieldReportEmailDeliveries,
+        and(
+          eq(fieldReports.serviceId, fieldReportEmailDeliveries.serviceId),
+          eq(fieldReports.completionDate, fieldReportEmailDeliveries.completionDate),
+        ),
+      )
+      .where(isNull(fieldReportEmailDeliveries.id))
+      .orderBy(asc(fieldReports.createdAt))
+      .limit(limit);
+    return rows.map(row => row.report);
+  }
+
+  async refreshUnsentFieldReportEmailDeliveries(
+    clientId: number,
+    recipientEmail: string | null,
+    status: string,
+    lastError: string | null,
+  ): Promise<void> {
+    await db.execute(sql`
+      UPDATE field_report_email_deliveries AS delivery
+      SET recipient_email = ${recipientEmail},
+          status = ${status},
+          last_error = ${lastError},
+          next_attempt_at = NULL,
+          updated_at = NOW()
+      FROM services AS service
+      WHERE delivery.service_id = service.id
+        AND service.client_id = ${clientId}
+        AND delivery.status IN (
+          'pending',
+          'retryable_failure',
+          'blocked_missing_recipient',
+          'blocked_invalid_recipient',
+          'failed'
+        )
+    `);
   }
 
   /**

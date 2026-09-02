@@ -33,7 +33,8 @@ let envContent = 'NODE_ENV=production\n'
   + 'PORT=3000\n'
   + 'DATABASE_URL=' + neonUrl + '\n'
   + 'SESSION_SECRET=' + sessionSecret + '\n'
-  + 'GOOGLE_CALENDAR_SYNC_ENABLED=true\n';
+  + 'GOOGLE_CALENDAR_SYNC_ENABLED=true\n'
+  + 'GOOGLE_WORKSPACE_EMAIL_ENABLED=true\n';
 
 if (gcalCreds) {
   // Re-serialize the JSON to guarantee it is single-line (private_key has literal newlines)

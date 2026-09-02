@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Search, Edit, Trash2, Upload } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Upload, Mail, MailWarning } from "lucide-react";
 import type { Client } from "@shared/schema";
 import BulkUploadDialog from "@/components/Dialogs/BulkUploadDialog";
 
@@ -54,7 +54,8 @@ export default function Clients() {
     client.addressText.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (client.city && client.city.toLowerCase().includes(searchQuery.toLowerCase())) ||
     (client.contactPerson && client.contactPerson.toLowerCase().includes(searchQuery.toLowerCase())) ||
-    (client.phone && client.phone.toLowerCase().includes(searchQuery.toLowerCase()))
+    (client.phone && client.phone.toLowerCase().includes(searchQuery.toLowerCase())) ||
+    (client.email && client.email.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   if (isLoading) {
@@ -116,7 +117,7 @@ export default function Clients() {
         <div className="relative max-w-md mb-8">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
           <Input
-            placeholder="Search clients by name, address, or city..."
+            placeholder="Search clients by name, address, email, or city..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10"
@@ -199,6 +200,17 @@ export default function Clients() {
                     {client.phone && (
                       <div>
                         <span className="font-medium">Phone:</span> {client.phone}
+                      </div>
+                    )}
+                    {client.email ? (
+                      <div className="flex items-center gap-1.5">
+                        <Mail className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="font-medium">Report email:</span> {client.email}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                        <MailWarning className="h-3.5 w-3.5" />
+                        <span className="font-medium">Report email missing</span>
                       </div>
                     )}
                     <div>
