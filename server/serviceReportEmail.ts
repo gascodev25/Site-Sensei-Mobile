@@ -4,6 +4,7 @@ import type { Client, FieldReport, Service } from "@shared/schema";
 export const SERVICE_REPORT_SENDER = "orders@smarthygiene.co.za";
 const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
 
 export type ReportInlineImage = {
   cid: string;
@@ -254,7 +255,7 @@ function getGmailClient() {
     email: credentials.client_email,
     key: credentials.private_key,
     subject: SERVICE_REPORT_SENDER,
-    scopes: [GMAIL_SEND_SCOPE, GMAIL_READONLY_SCOPE],
+    scopes: [GMAIL_SEND_SCOPE, GMAIL_READONLY_SCOPE, GMAIL_SETTINGS_SCOPE],
   });
   return google.gmail({ version: "v1", auth });
 }
@@ -271,7 +272,12 @@ export async function wasClientServiceReportSent(messageId: string): Promise<str
 
 export async function verifyGoogleWorkspaceEmailAccess(): Promise<boolean> {
   const emailAddress = await getGoogleWorkspaceEmailAddress();
-  return emailAddress?.toLowerCase() === SERVICE_REPORT_SENDER;
+  if (emailAddress?.toLowerCase() === SERVICE_REPORT_SENDER) return true;
+  const gmail = getGmailClient();
+  const sendAs = await gmail.users.settings.sendAs.list({ userId: "me" });
+  return !!sendAs.data.sendAs?.some(
+    identity => identity.sendAsEmail?.toLowerCase() === SERVICE_REPORT_SENDER,
+  );
 }
 
 export async function getGoogleWorkspaceEmailAddress(): Promise<string | null> {
