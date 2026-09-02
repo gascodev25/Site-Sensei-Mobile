@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "7JiBuhmNet0dm-MR0ezdq"
+uri = "file://artifacts/ACGWorks-Field-1.0.19-preview.apk"
+type = "unspecified"
+title = "ACGWorks Field 1.0.19 standalone APK"
+description = "Verified standalone Android APK built with the EAS preview profile. Build a86c843f-54fd-417a-b871-705c059942b4; approximately 86.18 MB."
+logical_id = "41500972-47c6-4799-9e6d-5ff62fa346c9"
+content_hash = "sha256:2a75974cfc7af5d33a7457054ac434c5361f0a70c3076569a06cbf069abf4b7d"
+size = 86176450
+mtime_ms = 1788356707695
+storage_uri = "gcs://replit-rams-assets-worf/rams/assets/repl:f7e6bacf-83dd-45ee-80f6-f413f067de71/41500972-47c6-4799-9e6d-5ff62fa346c9/d826e294-eaaf-49a5-a459-37a195735ed0"
+storage_version_token = "1788356712890658"
+content_type = "application/octet-stream"
