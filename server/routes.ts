@@ -2479,7 +2479,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
    *   - On resubmission: calls reconcileConsumableStockDelta to apply only the difference.
    *
    * Body: serviceId, completionDate, teamMemberId?, actualConsumables,
-   *       teamSignature, clientSignature, photos, notes?
+    *       teamMemberName, teamSignature, clientSignerName, clientSignature,
+    *       photos, notes?
    */
   app.post('/api/field-reports', isAuthenticated, async (req, res) => {
     try {
@@ -2498,7 +2499,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           plannedQty: z.coerce.number().int().min(0),
           actualQty: z.coerce.number().int().min(0),
         })).optional().default([]),
+        teamMemberName: z.string().trim().max(150).optional().nullable(),
         teamSignature: z.string().optional().nullable(),
+        clientSignerName: z.string().trim().max(150).optional().nullable(),
         clientSignature: z.string().optional().nullable(),
         photos: z.array(z.object({
           dataUrl: z.string(),
@@ -2550,7 +2553,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fieldReport = await storage.updateFieldReport(existing.id, {
           teamMemberId: body.teamMemberId ?? null,
           actualConsumables,
+          teamMemberName: body.teamMemberName?.trim() || null,
           teamSignature: body.teamSignature ?? null,
+          clientSignerName: body.clientSignerName?.trim() || null,
           clientSignature: body.clientSignature ?? null,
           photos: body.photos || [],
           hasAdjustments,
@@ -2570,7 +2575,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           completionDate: body.completionDate,
           teamMemberId: body.teamMemberId ?? null,
           actualConsumables,
+          teamMemberName: body.teamMemberName?.trim() || null,
           teamSignature: body.teamSignature ?? null,
+          clientSignerName: body.clientSignerName?.trim() || null,
           clientSignature: body.clientSignature ?? null,
           photos: body.photos || [],
           hasAdjustments,

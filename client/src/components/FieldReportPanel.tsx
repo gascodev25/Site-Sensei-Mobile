@@ -57,12 +57,14 @@ function printReport(report: FieldReport, clientName?: string, occurrenceDate?: 
     <div style="display:flex;gap:24px;">
       ${report.teamSignature ? `<div style="flex:1;">
         <p style="font-size:12px;color:#6b7280;margin-bottom:4px;font-weight:600;">TEAM MEMBER</p>
+        ${report.teamMemberName ? `<p style="font-size:13px;color:#111827;margin:0 0 4px;">${report.teamMemberName}</p>` : ""}
         <div style="border:1px solid #e5e7eb;border-radius:6px;padding:4px;background:#fff;max-width:200px;">
           <img src="${report.teamSignature}" alt="Team signature" style="width:100%;height:80px;object-fit:contain;" />
         </div>
       </div>` : ""}
       ${report.clientSignature ? `<div style="flex:1;">
         <p style="font-size:12px;color:#6b7280;margin-bottom:4px;font-weight:600;">CLIENT</p>
+        ${report.clientSignerName ? `<p style="font-size:13px;color:#111827;margin:0 0 4px;">${report.clientSignerName}</p>` : ""}
         <div style="border:1px solid #e5e7eb;border-radius:6px;padding:4px;background:#fff;max-width:200px;">
           <img src="${report.clientSignature}" alt="Client signature" style="width:100%;height:80px;object-fit:contain;" />
         </div>
@@ -275,6 +277,9 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
                   <User className="h-3 w-3" />
                   Team Signature
                 </h4>
+                {report.teamMemberName && (
+                  <p className="text-sm text-foreground mb-1">{report.teamMemberName}</p>
+                )}
                 <div className="border rounded-md overflow-hidden bg-white dark:bg-neutral-900">
                   <img
                     src={report.teamSignature}
@@ -290,6 +295,9 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
                   <CheckCircle className="h-3 w-3" />
                   Client Signature
                 </h4>
+                {report.clientSignerName && (
+                  <p className="text-sm text-foreground mb-1">{report.clientSignerName}</p>
+                )}
                 <div className="border rounded-md overflow-hidden bg-white dark:bg-neutral-900">
                   <img
                     src={report.clientSignature}

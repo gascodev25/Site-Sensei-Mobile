@@ -54,7 +54,9 @@ export default function FieldCompletionScreen() {
   }));
 
   const [consumables, setConsumables] = useState<ConsumableEntry[]>(initialConsumables);
+  const [teamMemberName, setTeamMemberName] = useState('');
   const [teamSignature, setTeamSignature] = useState<string>('');
+  const [clientSignerName, setClientSignerName] = useState('');
   const [clientSignature, setClientSignature] = useState<string>('');
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [notes, setNotes] = useState('');
@@ -148,7 +150,9 @@ export default function FieldCompletionScreen() {
         serviceId: service.id,
         completionDate: cleanDate,
         actualConsumables: consumables,
+        teamMemberName: teamMemberName.trim(),
         teamSignature: teamSignature || undefined,
+        clientSignerName: clientSignerName.trim(),
         clientSignature: clientSignature || undefined,
         photos,
         hasAdjustments: hasAdjustments(),
@@ -177,6 +181,14 @@ export default function FieldCompletionScreen() {
   }
 
   function goNext() {
+    if (step === 1 && !teamMemberName.trim()) {
+      Alert.alert('Name required', 'Enter the staff member name before continuing.');
+      return;
+    }
+    if (step === 2 && !clientSignerName.trim()) {
+      Alert.alert('Name required', 'Enter the client representative name before continuing.');
+      return;
+    }
     if (step < STEPS.length - 1) setStep(s => s + 1);
   }
 
@@ -202,6 +214,10 @@ export default function FieldCompletionScreen() {
         {step === 1 && (
           <SignatureStep
             title="Team Member Signature"
+            nameLabel="Staff member name"
+            namePlaceholder="Enter the staff member's full name"
+            signerName={teamMemberName}
+            onSignerNameChange={setTeamMemberName}
             sigRef={teamSigRef}
             currentSig={teamSignature}
             onSign={setTeamSignature}
@@ -214,6 +230,10 @@ export default function FieldCompletionScreen() {
         {step === 2 && (
           <SignatureStep
             title="Client Signature"
+            nameLabel="Client representative name"
+            namePlaceholder="Enter the name of the person signing for the client"
+            signerName={clientSignerName}
+            onSignerNameChange={setClientSignerName}
             sigRef={clientSigRef}
             currentSig={clientSignature}
             onSign={setClientSignature}
@@ -238,7 +258,9 @@ export default function FieldCompletionScreen() {
             occurrenceDate={occurrenceDate}
             consumables={consumables}
             hasTeamSig={!!teamSignature}
+            teamMemberName={teamMemberName}
             hasClientSig={!!clientSignature}
+            clientSignerName={clientSignerName}
             photoCount={photos.length}
             notes={notes}
             onNotesChange={setNotes}
@@ -325,12 +347,20 @@ function ConsumablesStep({
 
 function SignatureStep({
   title,
+  nameLabel,
+  namePlaceholder,
+  signerName,
+  onSignerNameChange,
   sigRef,
   currentSig,
   onSign,
   onClear,
 }: {
   title: string;
+  nameLabel: string;
+  namePlaceholder: string;
+  signerName: string;
+  onSignerNameChange: (name: string) => void;
   sigRef: React.RefObject<SignatureViewRef>;
   currentSig: string;
   onSign: (sig: string) => void;
@@ -339,7 +369,18 @@ function SignatureStep({
   return (
     <View style={styles.padded}>
       <Text style={styles.sectionHeader}>{title}</Text>
-      <Text style={styles.hint}>Sign in the box below using your finger, then tap Save.</Text>
+      <Text style={styles.hint}>Enter the name, then sign in the box below using your finger.</Text>
+      <TextInput
+        style={styles.nameInput}
+        placeholder={namePlaceholder}
+        placeholderTextColor="#9ca3af"
+        value={signerName}
+        onChangeText={onSignerNameChange}
+        autoCapitalize="words"
+        maxLength={150}
+        returnKeyType="done"
+      />
+      <Text style={styles.inputHint}>{nameLabel} is required</Text>
       <View style={styles.signatureBox}>
         <SignatureCanvas
           ref={sigRef}
@@ -455,7 +496,9 @@ function ReviewStep({
   occurrenceDate,
   consumables,
   hasTeamSig,
+  teamMemberName,
   hasClientSig,
+  clientSignerName,
   photoCount,
   notes,
   onNotesChange,
@@ -466,7 +509,9 @@ function ReviewStep({
   occurrenceDate: string;
   consumables: ConsumableEntry[];
   hasTeamSig: boolean;
+  teamMemberName: string;
   hasClientSig: boolean;
+  clientSignerName: string;
   photoCount: number;
   notes: string;
   onNotesChange: (v: string) => void;
@@ -491,10 +536,12 @@ function ReviewStep({
           })()
         }</Text>
         <Text style={styles.reviewLabel}>Team Signature</Text>
+        <Text style={styles.reviewValue}>{teamMemberName || 'Missing name'}</Text>
         <Text style={[styles.reviewValue, { color: hasTeamSig ? '#059669' : '#ef4444' }]}>
           {hasTeamSig ? 'Captured' : 'Missing'}
         </Text>
         <Text style={styles.reviewLabel}>Client Signature</Text>
+        <Text style={styles.reviewValue}>{clientSignerName || 'Missing name'}</Text>
         <Text style={[styles.reviewValue, { color: hasClientSig ? '#059669' : '#d97706' }]}>
           {hasClientSig ? 'Captured' : 'Not provided'}
         </Text>
@@ -597,6 +644,16 @@ const styles = StyleSheet.create({
   disabledOpacity: { opacity: 0.6 },
   sectionHeader: { fontSize: 16, fontWeight: '700', color: '#111827', marginBottom: 6 },
   hint: { color: '#6b7280', fontSize: 13, marginBottom: 16 },
+  nameInput: {
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 10,
+    padding: 13,
+    fontSize: 15,
+    color: '#111827',
+    backgroundColor: '#fff',
+  },
+  inputHint: { color: '#6b7280', fontSize: 12, marginTop: 5, marginBottom: 12 },
   emptyBox: { padding: 40, alignItems: 'center' },
   emptyText: { color: '#374151', fontSize: 15, textAlign: 'center' },
   emptySubText: { color: '#9ca3af', fontSize: 13, marginTop: 8 },

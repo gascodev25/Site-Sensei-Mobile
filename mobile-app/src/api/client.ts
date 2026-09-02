@@ -70,7 +70,9 @@ export type FieldReportPayload = {
     plannedQty: number;
     actualQty: number;
   }[];
+  teamMemberName?: string;
   teamSignature?: string;
+  clientSignerName?: string;
   clientSignature?: string;
   photos: { dataUrl: string; comment: string; timestamp: string }[];
   hasAdjustments: boolean;
