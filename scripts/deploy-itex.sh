@@ -25,6 +25,7 @@ fs.writeFileSync(
 const neonUrl = process.env.NEON_DATABASE_URL || '';
 const sessionSecret = process.env.SESSION_SECRET || '';
 const gcalCreds = process.env.GOOGLE_CALENDAR_CREDENTIALS || '';
+const workspaceCreds = process.env.GOOGLE_WORKSPACE_CREDENTIALS || '';
 const gcalId = process.env.GOOGLE_CALENDAR_ID || '';
 if (!neonUrl) { console.error('ERROR: NEON_DATABASE_URL not set'); process.exit(1); }
 if (!sessionSecret) { console.error('ERROR: SESSION_SECRET not set'); process.exit(1); }
@@ -44,6 +45,16 @@ if (gcalCreds) {
   } catch (e) {
     // Fallback: collapse any literal newlines inside the value
     envContent += 'GOOGLE_CALENDAR_CREDENTIALS=' + gcalCreds.replace(/\r?\n/g, '\\n') + '\n';
+  }
+}
+
+if (workspaceCreds) {
+  // Keep Gmail credentials separate when Calendar and Workspace use different projects.
+  try {
+    const singleLine = JSON.stringify(JSON.parse(workspaceCreds));
+    envContent += 'GOOGLE_WORKSPACE_CREDENTIALS=' + singleLine + '\n';
+  } catch (e) {
+    envContent += 'GOOGLE_WORKSPACE_CREDENTIALS=' + workspaceCreds.replace(/\r?\n/g, '\\n') + '\n';
   }
 }
 

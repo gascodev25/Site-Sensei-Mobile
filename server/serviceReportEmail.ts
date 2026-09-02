@@ -270,9 +270,14 @@ export async function wasClientServiceReportSent(messageId: string): Promise<str
 }
 
 export async function verifyGoogleWorkspaceEmailAccess(): Promise<boolean> {
+  const emailAddress = await getGoogleWorkspaceEmailAddress();
+  return emailAddress?.toLowerCase() === SERVICE_REPORT_SENDER;
+}
+
+export async function getGoogleWorkspaceEmailAddress(): Promise<string | null> {
   const gmail = getGmailClient();
   const result = await gmail.users.getProfile({ userId: "me" });
-  return result.data.emailAddress?.toLowerCase() === SERVICE_REPORT_SENDER;
+  return result.data.emailAddress || null;
 }
 
 export async function sendClientServiceReport(
