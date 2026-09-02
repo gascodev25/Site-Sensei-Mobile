@@ -1,8 +1,22 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, AlertTriangle, Camera, FileText, User, CheckCircle, Printer, CalendarClock, MailCheck, MailWarning } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { ChevronDown, ChevronUp, AlertTriangle, Camera, FileText, User, CheckCircle, Printer, CalendarClock, MailCheck, MailWarning, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import type { FieldReport } from "@shared/schema";
 
 interface FieldReportPanelProps {
@@ -126,9 +140,12 @@ function printReport(report: FieldReport, clientName?: string, occurrenceDate?: 
 }
 
 type FieldReportWithEmailDelivery = FieldReport & {
+  currentRecipientEmail?: string | null;
   emailDelivery?: {
+    id: number;
     status: string;
     recipientEmail: string | null;
+    attempts: number;
     sentAt: string | null;
     lastError: string | null;
   } | null;
@@ -137,6 +154,11 @@ type FieldReportWithEmailDelivery = FieldReport & {
 export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExpanded = false, clientName }: FieldReportPanelProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [expandedPhotos, setExpandedPhotos] = useState(false);
+  const [resendDialogOpen, setResendDialogOpen] = useState(false);
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const userRoles = (user as { roles?: string } | undefined)?.roles || "";
+  const isManager = userRoles.includes("superuser") || userRoles.includes("manager");
 
   const url = occurrenceDate
     ? `/api/field-reports/${serviceId}?date=${occurrenceDate}`
@@ -151,6 +173,43 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
       return res.json() as Promise<FieldReportWithEmailDelivery>;
     },
     retry: false,
+  });
+
+  const resendMutation = useMutation({
+    mutationFn: async () => {
+      if (!report?.currentRecipientEmail || !report.emailDelivery) {
+        throw new Error("A current recipient email address is required");
+      }
+      const response = await apiRequest(
+        "POST",
+        `/api/field-reports/${serviceId}/resend-email`,
+        {
+          completionDate: report.completionDate,
+          recipientEmail: report.currentRecipientEmail,
+        },
+      );
+      return response.json();
+    },
+    onSuccess: () => {
+      setResendDialogOpen(false);
+      queryClient.invalidateQueries({
+        queryKey: ["/api/field-reports", serviceId, occurrenceDate ?? "latest"],
+      });
+      toast({
+        title: "Service report resent",
+        description: `The report was sent to ${report?.currentRecipientEmail}.`,
+      });
+    },
+    onError: (error) => {
+      queryClient.invalidateQueries({
+        queryKey: ["/api/field-reports", serviceId, occurrenceDate ?? "latest"],
+      });
+      toast({
+        title: "Resend failed",
+        description: error instanceof Error ? error.message : "The service report could not be resent.",
+        variant: "destructive",
+      });
+    },
   });
 
   if (isLoading) {
@@ -177,6 +236,19 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
     comment: string;
     timestamp: string;
   }[]) ?? [];
+
+  const emailStatus = report.emailDelivery?.status;
+  const canResend = isManager
+    && !!report.emailDelivery
+    && ["failed", "blocked_missing_recipient", "blocked_invalid_recipient"].includes(emailStatus || "")
+    && !!report.currentRecipientEmail;
+  const emailStatusLabel = emailStatus?.startsWith("blocked")
+    ? "Blocked"
+    : emailStatus === "failed"
+      ? "Failed"
+      : emailStatus === "sent"
+        ? "Sent"
+        : "Pending";
 
   const completedAt = (() => {
     const ts = report.createdAt ?? report.updatedAt;
@@ -227,7 +299,11 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
           {report.emailDelivery && report.emailDelivery.status !== "sent" && (
             <Badge className="bg-amber-100 border-amber-400 text-amber-800 text-xs">
               <MailWarning className="h-3 w-3 mr-1" />
-              Email {report.emailDelivery.status.startsWith("blocked") ? "blocked" : "pending"}
+              Email {report.emailDelivery.status.startsWith("blocked")
+                ? "blocked"
+                : report.emailDelivery.status === "failed"
+                  ? "failed"
+                  : "pending"}
             </Badge>
           )}
           <span className="text-xs text-muted-foreground ml-1">{completedAt}</span>
@@ -369,6 +445,65 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
               <p className="text-sm text-foreground bg-muted/30 rounded-md px-3 py-2 border border-border">
                 {report.notes}
               </p>
+            </div>
+          )}
+
+          {report.emailDelivery && (
+            <div className="rounded-md border border-border bg-muted/20 px-3 py-3 text-sm">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="font-semibold">Client email delivery</p>
+                  <p className="text-muted-foreground">
+                    Status: <span className="font-medium text-foreground">{emailStatusLabel}</span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    Destination:{" "}
+                    <span className="font-medium text-foreground">
+                      {report.currentRecipientEmail || "No valid recipient configured"}
+                    </span>
+                  </p>
+                  {report.emailDelivery.lastError && (
+                    <p className="text-xs text-destructive">
+                      Last error: {report.emailDelivery.lastError}
+                    </p>
+                  )}
+                </div>
+
+                {canResend && (
+                  <AlertDialog open={resendDialogOpen} onOpenChange={setResendDialogOpen}>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="outline" size="sm" className="shrink-0">
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Resend report
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Resend service report?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This will send a new copy of this report to{" "}
+                          <span className="font-semibold text-foreground">{report.currentRecipientEmail}</span>.
+                          Confirm that this is the current client email address before sending.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel disabled={resendMutation.isPending}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction asChild>
+                          <Button
+                            disabled={resendMutation.isPending}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              resendMutation.mutate();
+                            }}
+                          >
+                            {resendMutation.isPending ? "Sending..." : "Confirm and send"}
+                          </Button>
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+              </div>
             </div>
           )}
         </div>

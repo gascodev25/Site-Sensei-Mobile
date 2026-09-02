@@ -154,6 +154,7 @@ export interface IStorage {
   getFieldReportEmailDelivery(serviceId: number, completionDate: string): Promise<FieldReportEmailDelivery | undefined>;
   getPendingFieldReportEmailDeliveries(limit: number): Promise<FieldReportEmailDelivery[]>;
   claimFieldReportEmailDelivery(id: number): Promise<FieldReportEmailDelivery | undefined>;
+  claimFieldReportEmailDeliveryForResend(id: number, recipientEmail: string): Promise<FieldReportEmailDelivery | undefined>;
   updateFieldReportEmailDelivery(id: number, delivery: Partial<InsertFieldReportEmailDelivery>): Promise<FieldReportEmailDelivery>;
   getFieldReportsMissingEmailDelivery(limit: number): Promise<FieldReport[]>;
   refreshUnsentFieldReportEmailDeliveries(clientId: number, recipientEmail: string | null, status: string, lastError: string | null): Promise<void>;
@@ -2270,6 +2271,36 @@ export class DatabaseStorage implements IStorage {
             eq(fieldReportEmailDeliveries.status, "sending"),
             lte(fieldReportEmailDeliveries.lastAttemptAt, staleSendingCutoff),
           ),
+        ),
+      ))
+      .returning();
+    return claimed;
+  }
+
+  async claimFieldReportEmailDeliveryForResend(
+    id: number,
+    recipientEmail: string,
+  ): Promise<FieldReportEmailDelivery | undefined> {
+    const now = new Date();
+    const [claimed] = await db
+      .update(fieldReportEmailDeliveries)
+      .set({
+        recipientEmail,
+        status: "sending",
+        attempts: sql`${fieldReportEmailDeliveries.attempts} + 1`,
+        lastAttemptAt: now,
+        nextAttemptAt: null,
+        sentAt: null,
+        providerMessageId: null,
+        lastError: null,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(fieldReportEmailDeliveries.id, id),
+        or(
+          eq(fieldReportEmailDeliveries.status, "failed"),
+          eq(fieldReportEmailDeliveries.status, "blocked_missing_recipient"),
+          eq(fieldReportEmailDeliveries.status, "blocked_invalid_recipient"),
         ),
       ))
       .returning();

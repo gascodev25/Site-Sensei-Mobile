@@ -15,6 +15,7 @@ import {
   serviceCompletionSchema,
   insertUserSchema,
   insertFieldReportSchema,
+  fieldReportEmailResendSchema,
 } from "@shared/schema";
 import { generateOccurrences } from "@shared/recurrence";
 import { z } from "zod";
@@ -31,7 +32,9 @@ import {
   processPendingFieldReportEmails,
   queueFieldReportEmail,
   refreshClientReportEmailDeliveries,
+  resendFieldReportEmail,
   startFieldReportEmailWorker,
+  isValidClientEmail,
 } from "./fieldReportEmailWorker";
 
 type ServicesListStorage = Pick<
@@ -2680,7 +2683,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(404).json({ message: "Field report not found" });
         }
         const emailDelivery = await storage.getFieldReportEmailDelivery(serviceId, report.completionDate);
-        return res.json({ ...report, emailDelivery: emailDelivery ?? null });
+        const service = await storage.getService(serviceId);
+        const client = service ? await storage.getClient(service.clientId) : undefined;
+        return res.json({
+          ...report,
+          emailDelivery: emailDelivery ?? null,
+          currentRecipientEmail: client?.email?.trim() || null,
+        });
       }
 
       // Without a date, return the latest report for this service
@@ -2689,10 +2698,128 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "No field reports found for this service" });
       }
       const emailDelivery = await storage.getFieldReportEmailDelivery(serviceId, report.completionDate);
-      res.json({ ...report, emailDelivery: emailDelivery ?? null });
+      const service = await storage.getService(serviceId);
+      const client = service ? await storage.getClient(service.clientId) : undefined;
+      res.json({
+        ...report,
+        emailDelivery: emailDelivery ?? null,
+        currentRecipientEmail: client?.email?.trim() || null,
+      });
     } catch (error) {
       console.error("Error fetching field report:", error);
       res.status(500).json({ message: "Failed to fetch field report" });
+    }
+  });
+
+  /**
+   * POST /api/field-reports/:serviceId/resend-email
+   * Manually resends a failed or blocked client report.
+   * Managers must confirm the current recipient in the request body.
+   */
+  app.post('/api/field-reports/:serviceId/resend-email', isAuthenticated, async (req, res) => {
+    try {
+      const user = await getUserWithRoles(req);
+      const userRoles = user?.roles || '';
+      const isManager = userRoles.includes('superuser') || userRoles.includes('manager');
+      if (!isManager) {
+        return res.status(403).json({ message: "Only managers can resend service reports" });
+      }
+
+      const serviceId = Number.parseInt(req.params.serviceId, 10);
+      if (!Number.isInteger(serviceId) || serviceId <= 0) {
+        return res.status(400).json({ message: "Invalid serviceId" });
+      }
+
+      const parseResult = fieldReportEmailResendSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ message: "Validation error", errors: parseResult.error.errors });
+      }
+      const { completionDate, recipientEmail } = parseResult.data;
+
+      const service = await storage.getService(serviceId);
+      const report = await storage.getFieldReport(serviceId, completionDate);
+      if (!service || !report) {
+        return res.status(404).json({ message: "Field report not found" });
+      }
+
+      const client = await storage.getClient(service.clientId);
+      const currentRecipient = client?.email?.trim() || null;
+      if (!currentRecipient || !isValidClientEmail(currentRecipient)) {
+        return res.status(400).json({ message: "The client must have a valid email address before resending" });
+      }
+      if (currentRecipient.toLowerCase() !== recipientEmail.toLowerCase()) {
+        return res.status(409).json({ message: "The client recipient has changed. Review the current address and try again." });
+      }
+
+      const delivery = await storage.getFieldReportEmailDelivery(serviceId, completionDate);
+      if (!delivery) {
+        return res.status(404).json({ message: "No email delivery record exists for this report" });
+      }
+      const resendableStatuses = ["failed", "blocked_missing_recipient", "blocked_invalid_recipient"];
+      if (!resendableStatuses.includes(delivery.status)) {
+        return res.status(409).json({
+          message: delivery.status === "sent"
+            ? "This report has already been sent"
+            : "This report can only be resent after a failed or blocked delivery",
+          emailDelivery: delivery,
+        });
+      }
+
+      await storage.createAuditLog({
+        userId: user?.id,
+        action: "field_report_email_resend_requested",
+        entityType: "field_report_email_delivery",
+        entityId: delivery.id,
+        metadata: {
+          serviceId,
+          completionDate,
+          recipientEmail: currentRecipient,
+          previousStatus: delivery.status,
+          previousAttempts: delivery.attempts,
+        },
+      });
+
+      try {
+        await resendFieldReportEmail(storage, delivery.id, currentRecipient);
+      } catch (error) {
+        const failedDelivery = await storage.getFieldReportEmailDelivery(serviceId, completionDate);
+        await storage.createAuditLog({
+          userId: user?.id,
+          action: "field_report_email_resend_failed",
+          entityType: "field_report_email_delivery",
+          entityId: delivery.id,
+          metadata: {
+            serviceId,
+            completionDate,
+            recipientEmail: currentRecipient,
+            error: error instanceof Error ? error.message.slice(0, 1000) : String(error).slice(0, 1000),
+            attempts: failedDelivery?.attempts,
+          },
+        });
+        return res.status(502).json({
+          message: "The service report could not be resent",
+          emailDelivery: failedDelivery ?? null,
+        });
+      }
+
+      const sentDelivery = await storage.getFieldReportEmailDelivery(serviceId, completionDate);
+      await storage.createAuditLog({
+        userId: user?.id,
+        action: "field_report_email_resend_succeeded",
+        entityType: "field_report_email_delivery",
+        entityId: delivery.id,
+        metadata: {
+          serviceId,
+          completionDate,
+          recipientEmail: currentRecipient,
+          attempts: sentDelivery?.attempts,
+          providerMessageId: sentDelivery?.providerMessageId,
+        },
+      });
+      return res.json({ emailDelivery: sentDelivery ?? null });
+    } catch (error) {
+      console.error("Error resending field report email:", error);
+      return res.status(500).json({ message: "Failed to resend field report email" });
     }
   });
 

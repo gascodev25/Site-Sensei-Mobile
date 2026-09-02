@@ -420,6 +420,11 @@ export const serviceCompletionSchema = z.object({
   completionDate: z.string().optional() // YYYY-MM-DD format for specific occurrence completion
 });
 
+export const fieldReportEmailResendSchema = z.object({
+  completionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "completionDate must be YYYY-MM-DD"),
+  recipientEmail: z.string().trim().email("A valid recipient email is required").max(320),
+});
+
 // Types
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
@@ -458,5 +463,6 @@ export type ServiceCompletion = z.infer<typeof serviceCompletionSchema>;
 export type AuditLogEntry = typeof auditLog.$inferSelect;
 export type FieldReport = typeof fieldReports.$inferSelect;
 export type InsertFieldReport = z.infer<typeof insertFieldReportSchema>;
+export type FieldReportEmailResend = z.infer<typeof fieldReportEmailResendSchema>;
 export type FieldReportEmailDelivery = typeof fieldReportEmailDeliveries.$inferSelect;
 export type InsertFieldReportEmailDelivery = typeof fieldReportEmailDeliveries.$inferInsert;

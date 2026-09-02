@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Client, FieldReport, Service } from "../shared/schema";
-import { insertClientSchema } from "../shared/schema";
+import { fieldReportEmailResendSchema, insertClientSchema } from "../shared/schema";
 import {
   buildRawServiceReportMessage,
   getServiceReportMessageId,
+  getServiceReportResendMessageId,
   renderClientServiceReport,
   SERVICE_REPORT_SENDER,
 } from "../server/serviceReportEmail";
@@ -55,6 +56,23 @@ test("client email accepts a valid address, allows blank legacy values, and reje
   assert.equal(insertClientSchema.parse({ ...base, email: "client@example.com" }).email, "client@example.com");
   assert.equal(insertClientSchema.parse({ ...base, email: "" }).email, null);
   assert.throws(() => insertClientSchema.parse({ ...base, email: "not-an-email" }));
+});
+
+test("manual resend requires a confirmed recipient and generates a distinct message ID", () => {
+  const request = fieldReportEmailResendSchema.parse({
+    completionDate: fieldReport.completionDate,
+    recipientEmail: " reports@example.com ",
+  });
+  assert.equal(request.recipientEmail, "reports@example.com");
+  assert.throws(() => fieldReportEmailResendSchema.parse({
+    completionDate: fieldReport.completionDate,
+    recipientEmail: "not-an-email",
+  }));
+
+  const automaticId = getServiceReportMessageId(service.id, fieldReport.completionDate);
+  const resendId = getServiceReportResendMessageId(service.id, fieldReport.completionDate, 6);
+  assert.notEqual(resendId, automaticId);
+  assert.match(resendId, /-resend-6@smarthygiene\.co\.za$/);
 });
 
 test("client-facing service report lists consumable names without quantities", () => {

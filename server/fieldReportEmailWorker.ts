@@ -2,6 +2,7 @@ import type { Client, FieldReport, Service } from "@shared/schema";
 import type { IStorage } from "./storage";
 import {
   getServiceReportMessageId,
+  getServiceReportResendMessageId,
   isGoogleWorkspaceEmailConfigured,
   sendClientServiceReport,
   wasClientServiceReportSent,
@@ -183,6 +184,64 @@ export async function processPendingFieldReportEmails(
   }
 
   return processed;
+}
+
+export async function resendFieldReportEmail(
+  storage: IStorage,
+  deliveryId: number,
+  recipientEmail: string,
+): Promise<void> {
+  if (!isGoogleWorkspaceEmailConfigured()) {
+    throw new Error("Google Workspace email is not configured");
+  }
+
+  const claimed = await storage.claimFieldReportEmailDeliveryForResend(deliveryId, recipientEmail);
+  if (!claimed) {
+    throw new Error("This report is no longer eligible for a resend");
+  }
+
+  try {
+    if (!claimed.recipientEmail || !isValidClientEmail(claimed.recipientEmail)) {
+      throw new Error("The confirmed recipient email address is invalid");
+    }
+
+    const service = await storage.getService(claimed.serviceId);
+    const report = await storage.getFieldReport(claimed.serviceId, claimed.completionDate);
+    const client = service ? await storage.getClient(service.clientId) : undefined;
+    const currentRecipient = client?.email?.trim() || null;
+    if (!service || !report || !client) {
+      throw new Error("Service, client, or field report could not be found");
+    }
+    if (!currentRecipient || currentRecipient.toLowerCase() !== claimed.recipientEmail.toLowerCase()) {
+      throw new Error("The client recipient changed before the resend could be sent");
+    }
+
+    const providerMessageId = await sendClientServiceReport(
+      claimed.recipientEmail,
+      service,
+      client,
+      report,
+      getServiceReportResendMessageId(service.id, report.completionDate, claimed.attempts),
+    );
+    await storage.updateFieldReportEmailDelivery(claimed.id, {
+      status: FIELD_REPORT_EMAIL_STATUSES.SENT,
+      sentAt: new Date(),
+      providerMessageId,
+      nextAttemptAt: null,
+      lastError: null,
+    });
+    console.log(`[FieldReportEmail] Resent report for service ${claimed.serviceId} (${claimed.completionDate})`);
+  } catch (error) {
+    await storage.updateFieldReportEmailDelivery(
+      claimed.id,
+      getDeliveryFailureUpdate(claimed.attempts ?? 1, error),
+    );
+    console.error(
+      `[FieldReportEmail] Resend failed for service ${claimed.serviceId} (${claimed.completionDate}):`,
+      error,
+    );
+    throw error;
+  }
 }
 
 let workerStarted = false;

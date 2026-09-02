@@ -246,6 +246,15 @@ export function getServiceReportMessageId(serviceId: number, completionDate: str
   return `sitesensei-service-${serviceId}-${safeDate}@smarthygiene.co.za`;
 }
 
+export function getServiceReportResendMessageId(
+  serviceId: number,
+  completionDate: string,
+  attemptNumber: number,
+): string {
+  const safeDate = completionDate.replace(/[^0-9-]/g, "");
+  return `sitesensei-service-${serviceId}-${safeDate}-resend-${attemptNumber}@smarthygiene.co.za`;
+}
+
 function getGmailClient() {
   const credentials = getWorkspaceCredentials();
   if (!credentials) {
@@ -296,10 +305,10 @@ export async function sendClientServiceReport(
   service: Service,
   client: Client,
   report: FieldReport,
+  messageId = getServiceReportMessageId(service.id, report.completionDate),
 ): Promise<string | null> {
   const gmail = getGmailClient();
   const rendered = renderClientServiceReport(service, client, report);
-  const messageId = getServiceReportMessageId(service.id, report.completionDate);
   const raw = buildRawServiceReportMessage(to, rendered, messageId);
 
   const result = await gmail.users.messages.send({
