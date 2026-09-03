@@ -400,7 +400,10 @@ function SignatureStep({
           ref={sigRef}
           onOK={onSign}
           onEmpty={() => onSign('')}
-          onBegin={onSignatureBegin}
+          onBegin={() => {
+            onSignatureBegin();
+            if (currentSig) onSign('');
+          }}
           onEnd={onSignatureEnd}
           descriptionText=""
           webStyle={`
@@ -423,7 +426,7 @@ function SignatureStep({
           <Text style={styles.sigClearBtnText}>Clear</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={styles.sigSaveBtn}
+          style={[styles.sigSaveBtn, currentSig && styles.sigSaveBtnSaved]}
           onPress={() => sigRef.current?.readSignature()}
         >
           <Text style={styles.sigSaveBtnText}>Save Signature</Text>
@@ -734,6 +737,7 @@ const styles = StyleSheet.create({
     padding: 13,
     alignItems: 'center',
   },
+  sigSaveBtnSaved: { backgroundColor: '#059669' },
   sigSaveBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   sigPreview: {
     marginTop: 10,
