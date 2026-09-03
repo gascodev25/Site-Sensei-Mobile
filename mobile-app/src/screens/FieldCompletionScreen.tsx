@@ -3,6 +3,8 @@ import {
   View,
   Text,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
   TouchableOpacity,
   StyleSheet,
   TextInput,
@@ -63,9 +65,11 @@ export default function FieldCompletionScreen() {
   const [needsFollowUp, setNeedsFollowUp] = useState(false);
   const [newPhotoComment, setNewPhotoComment] = useState('');
   const [signatureScrollEnabled, setSignatureScrollEnabled] = useState(true);
+  const [notesFocused, setNotesFocused] = useState(false);
 
   const teamSigRef = useRef<SignatureViewRef>(null);
   const clientSigRef = useRef<SignatureViewRef>(null);
+  const contentScrollRef = useRef<ScrollView>(null);
 
   function updateActualQty(id: number, value: string) {
     const qty = parseInt(value) || 0;
@@ -208,12 +212,22 @@ export default function FieldCompletionScreen() {
         <Text style={styles.stepText}>Step {step + 1} of {STEPS.length}: {STEPS[step]}</Text>
       </View>
 
-      <ScrollView
+      <KeyboardAvoidingView
         style={styles.content}
-        contentContainerStyle={styles.contentContainer}
-        keyboardShouldPersistTaps="handled"
-        scrollEnabled={signatureScrollEnabled}
+        enabled={step === STEPS.length - 1}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
       >
+        <ScrollView
+          ref={contentScrollRef}
+          style={styles.content}
+          contentContainerStyle={[
+            styles.contentContainer,
+            step === STEPS.length - 1 && notesFocused && styles.reviewKeyboardContentContainer,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          scrollEnabled={signatureScrollEnabled}
+        >
         {step === 0 && (
           <ConsumablesStep consumables={consumables} onUpdate={updateActualQty} />
         )}
@@ -274,11 +288,17 @@ export default function FieldCompletionScreen() {
             photoCount={photos.length}
             notes={notes}
             onNotesChange={setNotes}
+            onNotesFocus={() => {
+              setNotesFocused(true);
+              setTimeout(() => contentScrollRef.current?.scrollToEnd({ animated: true }), 100);
+            }}
+            onNotesBlur={() => setNotesFocused(false)}
             needsFollowUp={needsFollowUp}
             onNeedsFollowUpChange={setNeedsFollowUp}
           />
         )}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 24) + 8 }]}>
         {step > 0 && (
@@ -521,6 +541,8 @@ function ReviewStep({
   photoCount,
   notes,
   onNotesChange,
+  onNotesFocus,
+  onNotesBlur,
   needsFollowUp,
   onNeedsFollowUpChange,
 }: {
@@ -534,6 +556,8 @@ function ReviewStep({
   photoCount: number;
   notes: string;
   onNotesChange: (v: string) => void;
+  onNotesFocus: () => void;
+  onNotesBlur: () => void;
   needsFollowUp: boolean;
   onNeedsFollowUpChange: (v: boolean) => void;
 }) {
@@ -604,6 +628,8 @@ function ReviewStep({
         placeholderTextColor="#9ca3af"
         value={notes}
         onChangeText={onNotesChange}
+        onFocus={onNotesFocus}
+        onBlur={onNotesBlur}
         multiline
         numberOfLines={4}
       />
@@ -625,6 +651,7 @@ const styles = StyleSheet.create({
   stepText: { color: '#6b7280', fontSize: 13, fontWeight: '600' },
   content: { flex: 1 },
   contentContainer: { paddingBottom: 24 },
+  reviewKeyboardContentContainer: { paddingBottom: 260 },
   padded: { padding: 16 },
   flex1: { flex: 1 },
   footer: {
