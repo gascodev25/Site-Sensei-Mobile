@@ -62,6 +62,7 @@ export default function FieldCompletionScreen() {
   const [notes, setNotes] = useState('');
   const [needsFollowUp, setNeedsFollowUp] = useState(false);
   const [newPhotoComment, setNewPhotoComment] = useState('');
+  const [signatureScrollEnabled, setSignatureScrollEnabled] = useState(true);
 
   const teamSigRef = useRef<SignatureViewRef>(null);
   const clientSigRef = useRef<SignatureViewRef>(null);
@@ -207,7 +208,12 @@ export default function FieldCompletionScreen() {
         <Text style={styles.stepText}>Step {step + 1} of {STEPS.length}: {STEPS[step]}</Text>
       </View>
 
-      <ScrollView style={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={styles.contentContainer}
+        keyboardShouldPersistTaps="handled"
+        scrollEnabled={signatureScrollEnabled}
+      >
         {step === 0 && (
           <ConsumablesStep consumables={consumables} onUpdate={updateActualQty} />
         )}
@@ -221,6 +227,8 @@ export default function FieldCompletionScreen() {
             sigRef={teamSigRef}
             currentSig={teamSignature}
             onSign={setTeamSignature}
+            onSignatureBegin={() => setSignatureScrollEnabled(false)}
+            onSignatureEnd={() => setSignatureScrollEnabled(true)}
             onClear={() => {
               teamSigRef.current?.clearSignature();
               setTeamSignature('');
@@ -237,6 +245,8 @@ export default function FieldCompletionScreen() {
             sigRef={clientSigRef}
             currentSig={clientSignature}
             onSign={setClientSignature}
+            onSignatureBegin={() => setSignatureScrollEnabled(false)}
+            onSignatureEnd={() => setSignatureScrollEnabled(true)}
             onClear={() => {
               clientSigRef.current?.clearSignature();
               setClientSignature('');
@@ -270,7 +280,7 @@ export default function FieldCompletionScreen() {
         )}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 24) + 8 }]}>
         {step > 0 && (
           <TouchableOpacity style={styles.backBtn} onPress={goBack} disabled={isSubmitting}>
             <Text style={styles.backBtnText}>Back</Text>
@@ -354,6 +364,8 @@ function SignatureStep({
   sigRef,
   currentSig,
   onSign,
+  onSignatureBegin,
+  onSignatureEnd,
   onClear,
 }: {
   title: string;
@@ -364,6 +376,8 @@ function SignatureStep({
   sigRef: React.RefObject<SignatureViewRef>;
   currentSig: string;
   onSign: (sig: string) => void;
+  onSignatureBegin: () => void;
+  onSignatureEnd: () => void;
   onClear: () => void;
 }) {
   return (
@@ -386,6 +400,8 @@ function SignatureStep({
           ref={sigRef}
           onOK={onSign}
           onEmpty={() => onSign('')}
+          onBegin={onSignatureBegin}
+          onEnd={onSignatureEnd}
           descriptionText=""
           webStyle={`
             .m-signature-pad { box-shadow: none; border: none; }
@@ -605,6 +621,7 @@ const styles = StyleSheet.create({
   },
   stepText: { color: '#6b7280', fontSize: 13, fontWeight: '600' },
   content: { flex: 1 },
+  contentContainer: { paddingBottom: 24 },
   padded: { padding: 16 },
   flex1: { flex: 1 },
   footer: {

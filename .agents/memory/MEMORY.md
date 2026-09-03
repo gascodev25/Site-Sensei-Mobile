@@ -6,4 +6,5 @@
 - [ITEX mobile upload limit](itex-mobile-upload-limit.md) — Nginx must allow 20 MB request bodies so base64 field-report signatures/photos reach Express.
 - [Android build approval](android-build-approval.md) — Never submit an Expo/EAS APK build until the user explicitly instructs you to build it.
 - [Android APK profile choice](android-apk-profile-choice.md) — Distributable field-app APKs use preview; developmentClient builds are much larger and require Metro.
+- [Android signature capture](android-signature-canvas.md) — SignatureCanvas inside a ScrollView must temporarily disable parent scrolling or Android may capture only the initial dot.
 - [Gmail report delivery](gmail-report-delivery.md) — Delegated primary mailboxes may need the fixed sender configured as a Gmail Send-as alias; retry lookup needs read-only Gmail scope.
