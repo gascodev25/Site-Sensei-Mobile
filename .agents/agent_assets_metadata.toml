@@ -28,3 +28,17 @@ mtime_ms = 1788427841365
 storage_uri = "gcs://replit-rams-assets-worf/rams/assets/repl:f7e6bacf-83dd-45ee-80f6-f413f067de71/ab3c2e67-8b58-4b8e-8b50-481bd8381f48/e0d67158-7a01-4bee-a434-c84edac455d5"
 storage_version_token = "1788427856806137"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "tBTeFQ5lkRJmtrft1T9qn"
+uri = "file://mobile-app/builds/acgworks-field-preview-notes-keyboard-2026-09-03.apk"
+type = "unspecified"
+title = "ACGWorks Field preview APK with notes keyboard fix"
+description = "Standalone Android preview APK built with EAS. Build ID: 659da27f-6394-46ba-9138-04c33614379e. APK archive, Android manifest, and DEX verification passed."
+logical_id = "56b98f2f-102d-4f9b-963f-1f1cdca4eba5"
+content_hash = "sha256:260fed59972451f8982ce3781ae0951bb79e757b93dd609406dcb5550b070bf6"
+size = 86176890
+mtime_ms = 1788430152085
+storage_uri = "gcs://replit-rams-assets-worf/rams/assets/repl:f7e6bacf-83dd-45ee-80f6-f413f067de71/56b98f2f-102d-4f9b-963f-1f1cdca4eba5/34d40f42-9d7b-472c-8087-671d5f9e4f50"
+storage_version_token = "1788430160253713"
+content_type = "application/octet-stream"
