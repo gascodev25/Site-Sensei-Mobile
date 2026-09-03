@@ -14,3 +14,17 @@ mtime_ms = 1788356707695
 storage_uri = "gcs://replit-rams-assets-worf/rams/assets/repl:f7e6bacf-83dd-45ee-80f6-f413f067de71/41500972-47c6-4799-9e6d-5ff62fa346c9/d826e294-eaaf-49a5-a459-37a195735ed0"
 storage_version_token = "1788356712890658"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "LCzYauaPP48LZfGF6hVHd"
+uri = "file://mobile-app/builds/acgworks-field-preview-2026-09-03.apk"
+type = "unspecified"
+title = "ACGWorks Field preview APK"
+description = "Standalone Android preview APK built with EAS. Build ID: 21ddb8fc-210f-4673-ae52-1ed8572ae97e. APK archive and Android manifest verification passed."
+logical_id = "ab3c2e67-8b58-4b8e-8b50-481bd8381f48"
+content_hash = "sha256:d5598367fa9f3a65e91e4b5ae14d6dcb9752246de8e83e1f9de351d4072037ce"
+size = 86176490
+mtime_ms = 1788427841365
+storage_uri = "gcs://replit-rams-assets-worf/rams/assets/repl:f7e6bacf-83dd-45ee-80f6-f413f067de71/ab3c2e67-8b58-4b8e-8b50-481bd8381f48/e0d67158-7a01-4bee-a434-c84edac455d5"
+storage_version_token = "1788427856806137"
+content_type = "application/octet-stream"
