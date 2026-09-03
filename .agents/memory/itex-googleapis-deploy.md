@@ -59,3 +59,15 @@ The sync call returns 200 OK and logs "0 failed" because errors are silently cau
 ## SSH key reconstruction
 The SSH key in `SITESENSEI_SSH_KEY` must be reformatted using the Node.js script pattern (deploy-itex.sh).
 Simple `fs.writeFileSync` with the raw env var fails — the key body needs 64-char line wrapping.
+
+## Production environment loading
+
+Never load `/opt/sitesensei/.env` with Bash `source`. Start the Node process with
+`node --env-file=/opt/sitesensei/.env` after unsetting PM2's retained managed variables.
+
+**Why:** Bash removes the double quotes from single-line JSON service-account credentials. The
+variables still appear present in the process, but JSON parsing fails and email/calendar workers
+silently treat the integration as unconfigured.
+
+**How to apply:** Keep `scripts/start-itex.sh` as the PM2 startup wrapper and have every ITEX
+deployment replace `/opt/sitesensei/start.sh` with that file before restarting PM2.

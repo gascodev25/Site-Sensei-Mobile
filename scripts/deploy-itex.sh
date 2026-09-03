@@ -99,6 +99,7 @@ scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no /tmp/sitesensei_deploy.tar.gz
 scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no /tmp/itex_server_env ubuntu@154.65.101.96:/tmp/itex_server_env
 scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no /tmp/google_all_deps.tar.gz ubuntu@154.65.101.96:/tmp/google_all_deps.tar.gz
 scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no scripts/db-backup.sh ubuntu@154.65.101.96:/tmp/db-backup.sh
+scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no scripts/start-itex.sh ubuntu@154.65.101.96:/tmp/start-itex.sh
 scp -i ~/.ssh/itex_key -o StrictHostKeyChecking=no migrations/0001_field_report_email.sql ubuntu@154.65.101.96:/tmp/0001_field_report_email.sql
 
 echo "=== Deploying on server ==="
@@ -111,6 +112,9 @@ ssh -i ~/.ssh/itex_key -o StrictHostKeyChecking=no ubuntu@154.65.101.96 '
   sudo cp /tmp/itex_server_env /opt/sitesensei/.env
   sudo chmod 600 /opt/sitesensei/.env
   rm /tmp/itex_server_env
+  sudo cp /tmp/start-itex.sh /opt/sitesensei/start.sh
+  sudo chmod +x /opt/sitesensei/start.sh
+  rm /tmp/start-itex.sh
   echo "--- Applying production schema migration ---"
   DATABASE_URL=$(sed -n "s/^DATABASE_URL=//p" /opt/sitesensei/.env)
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/0001_field_report_email.sql
