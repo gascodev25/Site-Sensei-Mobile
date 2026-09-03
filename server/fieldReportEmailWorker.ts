@@ -58,7 +58,7 @@ export async function reconcileMissingFieldReportEmails(
 ): Promise<number> {
   const reports = await storage.getFieldReportsMissingEmailDelivery(limit);
   for (const report of reports) {
-    const service = await storage.getService(report.serviceId);
+    const service = await storage.getServiceWithStockItems(report.serviceId);
     if (!service) continue;
     const client = await storage.getClient(service.clientId);
     await queueFieldReportEmail(storage, service, report, client);
@@ -138,7 +138,7 @@ export async function processPendingFieldReportEmails(
         continue;
       }
 
-      const service = await storage.getService(claimed.serviceId);
+      const service = await storage.getServiceWithStockItems(claimed.serviceId);
       const report = await storage.getFieldReport(claimed.serviceId, claimed.completionDate);
       const client = service ? await storage.getClient(service.clientId) : undefined;
       if (!service || !report || !client) {
@@ -205,7 +205,7 @@ export async function resendFieldReportEmail(
       throw new Error("The confirmed recipient email address is invalid");
     }
 
-    const service = await storage.getService(claimed.serviceId);
+    const service = await storage.getServiceWithStockItems(claimed.serviceId);
     const report = await storage.getFieldReport(claimed.serviceId, claimed.completionDate);
     const client = service ? await storage.getClient(service.clientId) : undefined;
     const currentRecipient = client?.email?.trim() || null;

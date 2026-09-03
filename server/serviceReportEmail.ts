@@ -24,6 +24,14 @@ type ReportConsumable = {
   actualQty?: number;
 };
 
+type ReportEquipment = {
+  name?: string;
+  quantity?: number;
+  equipment?: {
+    name?: string;
+  };
+};
+
 type ReportPhoto = {
   dataUrl?: string;
   comment?: string;
@@ -77,10 +85,16 @@ function imageHtml(
 }
 
 export function renderClientServiceReport(
-  service: Service,
+  service: Service & { equipmentItems?: ReportEquipment[] },
   client: Client,
   report: FieldReport,
 ): ClientServiceReport {
+  const equipment = (service.equipmentItems || [])
+    .map(item => ({
+      name: String(item.equipment?.name || item.name || "").trim(),
+      quantity: Number(item.quantity ?? 1),
+    }))
+    .filter(item => item.name && Number.isFinite(item.quantity) && item.quantity > 0);
   const consumables = ((report.actualConsumables || []) as ReportConsumable[])
     .map(item => String(item.name || "").trim())
     .filter(Boolean);
@@ -119,6 +133,9 @@ export function renderClientServiceReport(
   const consumablesHtml = consumables.length > 0
     ? `<section><h2>Consumables used</h2><ul>${consumables.map(name => `<li>${escapeHtml(name)}</li>`).join("")}</ul></section>`
     : "";
+  const equipmentHtml = equipment.length > 0
+    ? `<section><h2>Equipment serviced</h2><table class="equipment"><thead><tr><th>Equipment</th><th>Quantity</th></tr></thead><tbody>${equipment.map(item => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.quantity)}</td></tr>`).join("")}</tbody></table></section>`
+    : "";
   const signaturesHtml = signatureSections
     ? `<section><h2>Signatures</h2><div class="signatures">${signatureSections}</div></section>`
     : "";
@@ -143,6 +160,10 @@ export function renderClientServiceReport(
     h2 { color: #334155; font-size: 16px; margin: 24px 0 8px; }
     h3 { color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 5px; }
     ul { margin-top: 5px; padding-left: 22px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
+    th:last-child, td:last-child { text-align: right; width: 100px; }
+    th { color: #64748b; font-size: 12px; font-weight: 600; }
     .meta { color: #64748b; margin: 0; }
     .signatures, .photos { display: flex; flex-wrap: wrap; gap: 22px; }
     .signature { flex: 1 1 240px; }
@@ -161,6 +182,7 @@ export function renderClientServiceReport(
       <h1>Service Completion Report</h1>
       <p class="meta"><strong>Client:</strong> ${escapeHtml(client.name)}<br><strong>Service date:</strong> ${escapeHtml(formatReportDate(report.completionDate))}</p>
     </div>
+    ${equipmentHtml}
     ${consumablesHtml}
     ${signaturesHtml}
     ${notesHtml}

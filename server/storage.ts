@@ -138,6 +138,7 @@ export interface IStorage {
   // Service stock assignment methods
   createServiceStockAssignment(assignment: any): Promise<any>;
   getServiceStockAssignments(serviceId: number): Promise<any[]>;
+  getServiceWithStockItems(id: number): Promise<any | undefined>;
 
   // Audit logging
   createAuditLog(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>): Promise<void>;

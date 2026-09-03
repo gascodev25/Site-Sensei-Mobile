@@ -2628,7 +2628,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       const reportClient = await storage.getClient(service.clientId);
-      await queueFieldReportEmail(storage, service, fieldReport, reportClient);
+      const reportService = await storage.getServiceWithStockItems(service.id);
+      await queueFieldReportEmail(storage, reportService || service, fieldReport, reportClient);
       processPendingFieldReportEmails(storage).catch(error => {
         console.error("[FieldReportEmail] Immediate delivery cycle failed:", error);
       });

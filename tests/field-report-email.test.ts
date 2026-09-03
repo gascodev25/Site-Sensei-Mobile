@@ -22,6 +22,10 @@ const service = {
   id: 42,
   clientId: 7,
   type: "service_contract",
+  equipmentItems: [
+    { id: 11, quantity: 2, equipment: { name: "DC Basins" } },
+    { id: 12, quantity: 1, equipment: { name: "DC Showers" } },
+  ],
 } as Service;
 
 const client = {
@@ -78,6 +82,11 @@ test("manual resend requires a confirmed recipient and generates a distinct mess
 test("client-facing service report lists consumable names without quantities", () => {
   const rendered = renderClientServiceReport(service, client, fieldReport);
 
+  assert.match(rendered.html, /Equipment serviced/);
+  assert.match(rendered.html, /DC Basins/);
+  assert.match(rendered.html, /DC Showers/);
+  assert.match(rendered.html, /<td>2<\/td>/);
+  assert.match(rendered.html, /<td>1<\/td>/);
   assert.match(rendered.html, /Hand Soap/);
   assert.doesNotMatch(rendered.html, /98765|54321|Planned|Actual|Difference/);
   assert.doesNotMatch(rendered.html, /<script>/);
@@ -133,7 +142,7 @@ test("startup reconciliation queues reports missing an outbox record", async () 
     async getFieldReportsMissingEmailDelivery() {
       return [fieldReport];
     },
-    async getService() {
+    async getServiceWithStockItems() {
       return service;
     },
     async getClient() {
