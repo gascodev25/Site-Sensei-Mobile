@@ -12,6 +12,7 @@ import {
 import {
   FIELD_REPORT_EMAIL_STATUSES,
   getDeliveryFailureUpdate,
+  getServiceReportBccRecipients,
   queueFieldReportEmail,
   reconcileMissingFieldReportEmails,
   refreshClientReportEmailDeliveries,
@@ -96,10 +97,16 @@ test("client-facing service report lists consumable names without quantities", (
   assert.match(rendered.html, /Staff &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 
   const messageId = getServiceReportMessageId(service.id, fieldReport.completionDate);
-  const raw = buildRawServiceReportMessage(client.email!, rendered, messageId);
+  const raw = buildRawServiceReportMessage(
+    client.email!,
+    rendered,
+    messageId,
+    ["manager@example.com", "ops@example.com"],
+  );
   const mime = Buffer.from(raw.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
   assert.match(mime, new RegExp(`From: ${SERVICE_REPORT_SENDER}`));
   assert.match(mime, /To: reports@example.com/);
+  assert.match(mime, /Bcc: manager@example.com, ops@example.com/);
   assert.match(mime, new RegExp(`Message-ID: <${messageId}>`));
 });
 
@@ -114,6 +121,23 @@ test("legacy reports without equipment quantities use the service assignment", (
   assert.match(rendered.html, /DC Showers/);
   assert.match(rendered.html, /<td>2<\/td>/);
   assert.match(rendered.html, /<td>1<\/td>/);
+});
+
+test("report copy recipients include only selected valid users and hide the client address", async () => {
+  const storage = {
+    getAllUsers: async () => [
+      { email: "manager@example.com", receiveServiceReportCopies: true },
+      { email: "MANAGER@example.com", receiveServiceReportCopies: true },
+      { email: "reports@example.com", receiveServiceReportCopies: true },
+      { email: "not-an-email", receiveServiceReportCopies: true },
+      { email: "other@example.com", receiveServiceReportCopies: false },
+    ],
+  } as unknown as IStorage;
+
+  assert.deepEqual(
+    await getServiceReportBccRecipients(storage, "reports@example.com"),
+    ["manager@example.com"],
+  );
 });
 
 test("email delivery is unique per service occurrence and records missing recipients", async () => {

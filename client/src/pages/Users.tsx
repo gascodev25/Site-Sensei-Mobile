@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -37,6 +38,7 @@ type User = {
   firstName: string;
   lastName: string;
   roles: string;
+  receiveServiceReportCopies: boolean;
   createdAt: string;
 };
 
@@ -52,6 +54,7 @@ export default function Users() {
     firstName: "",
     lastName: "",
     roles: "user",
+    receiveServiceReportCopies: false,
   });
 
   // Fetch users
@@ -134,6 +137,7 @@ export default function Users() {
       firstName: "",
       lastName: "",
       roles: "user",
+      receiveServiceReportCopies: false,
     });
   };
 
@@ -171,6 +175,7 @@ export default function Users() {
       firstName: user.firstName,
       lastName: user.lastName,
       roles: user.roles,
+      receiveServiceReportCopies: user.receiveServiceReportCopies,
     });
     setIsEditOpen(true);
   };
@@ -197,6 +202,7 @@ export default function Users() {
                   <TableHead>Email</TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead>Role</TableHead>
+                  <TableHead>Report copies</TableHead>
                   <TableHead>Created</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -210,6 +216,17 @@ export default function Users() {
                       <span className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium bg-blue-50 text-blue-700">
                         {user.roles}
                       </span>
+                    </TableCell>
+                    <TableCell>
+                      <Checkbox
+                        checked={user.receiveServiceReportCopies}
+                        onCheckedChange={(checked) => updateUserMutation.mutate({
+                          id: user.id,
+                          data: { receiveServiceReportCopies: checked === true },
+                        })}
+                        aria-label={`Send service report copies to ${user.email}`}
+                        data-testid={`checkbox-report-copies-${user.id}`}
+                      />
                     </TableCell>
                     <TableCell>
                       {new Date(user.createdAt).toLocaleDateString()}
@@ -305,6 +322,17 @@ export default function Users() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="create-report-copies"
+                  checked={formData.receiveServiceReportCopies}
+                  onCheckedChange={(checked) => setFormData({
+                    ...formData,
+                    receiveServiceReportCopies: checked === true,
+                  })}
+                />
+                <Label htmlFor="create-report-copies">Receive BCC copies of client service reports</Label>
+              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
@@ -383,6 +411,17 @@ export default function Users() {
                     <SelectItem value="user">User</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="edit-report-copies"
+                  checked={formData.receiveServiceReportCopies}
+                  onCheckedChange={(checked) => setFormData({
+                    ...formData,
+                    receiveServiceReportCopies: checked === true,
+                  })}
+                />
+                <Label htmlFor="edit-report-copies">Receive BCC copies of client service reports</Label>
               </div>
             </div>
             <DialogFooter>

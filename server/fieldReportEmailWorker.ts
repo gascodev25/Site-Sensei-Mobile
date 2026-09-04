@@ -25,6 +25,26 @@ export function isValidClientEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+export async function getServiceReportBccRecipients(
+  storage: IStorage,
+  clientEmail: string,
+): Promise<string[]> {
+  const clientAddress = clientEmail.trim().toLowerCase();
+  const recipients = new Set<string>();
+  for (const user of await storage.getAllUsers()) {
+    const email = user.email?.trim();
+    if (
+      user.receiveServiceReportCopies
+      && email
+      && isValidClientEmail(email)
+      && email.toLowerCase() !== clientAddress
+    ) {
+      recipients.add(email.toLowerCase());
+    }
+  }
+  return Array.from(recipients);
+}
+
 export async function queueFieldReportEmail(
   storage: IStorage,
   service: Service,
@@ -160,7 +180,15 @@ export async function processPendingFieldReportEmails(
         }
       }
 
-      const providerMessageId = await sendClientServiceReport(claimed.recipientEmail, service, client, report);
+      const bcc = await getServiceReportBccRecipients(storage, claimed.recipientEmail);
+      const providerMessageId = await sendClientServiceReport(
+        claimed.recipientEmail,
+        service,
+        client,
+        report,
+        stableMessageId,
+        bcc,
+      );
       await storage.updateFieldReportEmailDelivery(claimed.id, {
         status: FIELD_REPORT_EMAIL_STATUSES.SENT,
         sentAt: new Date(),
@@ -216,12 +244,14 @@ export async function resendFieldReportEmail(
       throw new Error("The client recipient changed before the resend could be sent");
     }
 
+    const bcc = await getServiceReportBccRecipients(storage, claimed.recipientEmail);
     const providerMessageId = await sendClientServiceReport(
       claimed.recipientEmail,
       service,
       client,
       report,
       getServiceReportResendMessageId(service.id, report.completionDate, claimed.attempts),
+      bcc,
     );
     await storage.updateFieldReportEmailDelivery(claimed.id, {
       status: FIELD_REPORT_EMAIL_STATUSES.SENT,

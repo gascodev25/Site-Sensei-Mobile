@@ -7,6 +7,9 @@ BEGIN;
 ALTER TABLE clients
   ADD COLUMN IF NOT EXISTS email varchar(320);
 
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS receive_service_report_copies boolean NOT NULL DEFAULT false;
+
 ALTER TABLE field_reports
   ADD COLUMN IF NOT EXISTS actual_equipment jsonb DEFAULT '[]'::jsonb;
 

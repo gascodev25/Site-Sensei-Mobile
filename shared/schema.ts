@@ -36,6 +36,7 @@ export const users = pgTable("users", {
   passwordHash: varchar("password_hash"), // bcrypt hash for local auth, null for OAuth users
   roles: text("roles").default("team_member"), // comma-separated roles
   linkedTeamId: integer("linked_team_id"), // optional FK to service_teams (for mobile field users)
+  receiveServiceReportCopies: boolean("receive_service_report_copies").notNull().default(false),
   roleAssignmentSource: varchar("role_assignment_source").default("manual"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

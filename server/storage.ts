@@ -51,7 +51,7 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   getAllUsers(): Promise<User[]>;
   upsertUser(user: UpsertUser): Promise<User>;
-  createPasswordUser(userData: { email: string; passwordHash: string; firstName: string; lastName: string; roles: string }): Promise<User>;
+  createPasswordUser(userData: { email: string; passwordHash: string; firstName: string; lastName: string; roles: string; receiveServiceReportCopies?: boolean }): Promise<User>;
   updateUser(id: string, userData: Partial<{ firstName: string; lastName: string; roles: string; passwordHash: string; linkedTeamId: number | null }>): Promise<User>;
   deleteUser(id: string): Promise<void>;
 
@@ -278,7 +278,7 @@ export class DatabaseStorage implements IStorage {
     return upsertedUser;
   }
 
-  async createPasswordUser(userData: { email: string; passwordHash: string; firstName: string; lastName: string; roles: string }): Promise<User> {
+  async createPasswordUser(userData: { email: string; passwordHash: string; firstName: string; lastName: string; roles: string; receiveServiceReportCopies?: boolean }): Promise<User> {
     const [user] = await db
       .insert(users)
       .values({
@@ -287,12 +287,13 @@ export class DatabaseStorage implements IStorage {
         firstName: userData.firstName,
         lastName: userData.lastName,
         roles: userData.roles,
+        receiveServiceReportCopies: userData.receiveServiceReportCopies ?? false,
       })
       .returning();
     return user;
   }
 
-  async updateUser(id: string, userData: Partial<{ firstName: string; lastName: string; roles: string; passwordHash: string; linkedTeamId: number | null }>): Promise<User> {
+  async updateUser(id: string, userData: Partial<{ firstName: string; lastName: string; roles: string; passwordHash: string; linkedTeamId: number | null; receiveServiceReportCopies: boolean }>): Promise<User> {
     const [user] = await db
       .update(users)
       .set({

@@ -291,6 +291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         firstName: u.firstName,
         lastName: u.lastName,
         roles: u.roles,
+        receiveServiceReportCopies: u.receiveServiceReportCopies,
         createdAt: u.createdAt,
       }));
       res.json(sanitizedUsers);
@@ -325,6 +326,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         firstName: userData.firstName || '',
         lastName: userData.lastName || '',
         roles: userData.roles || 'user',
+        receiveServiceReportCopies: userData.receiveServiceReportCopies ?? false,
       });
 
       res.status(201).json({
@@ -333,6 +335,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         firstName: newUser.firstName,
         lastName: newUser.lastName,
         roles: newUser.roles,
+        receiveServiceReportCopies: newUser.receiveServiceReportCopies,
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -361,6 +364,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         firstName: updateData.firstName,
         lastName: updateData.lastName,
         roles: updateData.roles,
+        receiveServiceReportCopies: updateData.receiveServiceReportCopies,
       };
 
       // Allow managers/superusers to assign a user to a team (for mobile app field users)
@@ -382,6 +386,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastName: updatedUser.lastName,
         roles: updatedUser.roles,
         linkedTeamId: updatedUser.linkedTeamId ?? null,
+        receiveServiceReportCopies: updatedUser.receiveServiceReportCopies,
       });
     } catch (error) {
       if (error instanceof z.ZodError) {

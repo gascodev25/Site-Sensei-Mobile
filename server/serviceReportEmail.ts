@@ -100,10 +100,13 @@ export function renderClientServiceReport(
       }))
     : (service.equipmentItems || []);
   const equipment = equipmentSource
-    .map(item => ({
-      name: String(item.equipment?.name || item.name || "").trim(),
-      quantity: Number(item.quantity ?? 1),
-    }))
+    .map(item => {
+      const assignedEquipmentName = "equipment" in item ? item.equipment?.name : undefined;
+      return {
+        name: String(assignedEquipmentName || item.name || "").trim(),
+        quantity: Number(item.quantity ?? 1),
+      };
+    })
     .filter(item => item.name && Number.isFinite(item.quantity) && item.quantity > 0);
   const consumables = ((report.actualConsumables || []) as ReportConsumable[])
     .map(item => String(item.name || "").trim())
@@ -217,12 +220,14 @@ export function buildRawServiceReportMessage(
   to: string,
   report: ClientServiceReport,
   messageId?: string,
+  bcc: string[] = [],
 ): string {
   const boundary = "service-report-related";
   const htmlBase64 = wrapBase64(Buffer.from(report.html, "utf8").toString("base64"));
   const parts = [
     `From: ${SERVICE_REPORT_SENDER}`,
     `To: ${safeHeader(to)}`,
+    ...(bcc.length > 0 ? [`Bcc: ${bcc.map(safeHeader).join(", ")}`] : []),
     `Subject: ${encodeSubject(report.subject)}`,
     ...(messageId ? [`Message-ID: <${safeHeader(messageId)}>`] : []),
     "MIME-Version: 1.0",
@@ -338,10 +343,11 @@ export async function sendClientServiceReport(
   client: Client,
   report: FieldReport,
   messageId = getServiceReportMessageId(service.id, report.completionDate),
+  bcc: string[] = [],
 ): Promise<string | null> {
   const gmail = getGmailClient();
   const rendered = renderClientServiceReport(service, client, report);
-  const raw = buildRawServiceReportMessage(to, rendered, messageId);
+  const raw = buildRawServiceReportMessage(to, rendered, messageId, bcc);
 
   const result = await gmail.users.messages.send({
     userId: "me",
