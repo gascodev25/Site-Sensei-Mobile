@@ -1435,10 +1435,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/services/:id/split', isAuthenticated, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const { splitDate, newInterval, newEquipmentItems, newConsumableItems, newServiceTag } = req.body;
+      const { splitDate, newInterval, newEquipmentItems, newConsumableItems, newServiceTag, newTeamId } = req.body;
 
       if (!splitDate || !newInterval) {
         return res.status(400).json({ message: "Split date and new interval are required" });
+      }
+      if (newTeamId !== undefined && (!Number.isInteger(newTeamId) || newTeamId <= 0)) {
+        return res.status(400).json({ message: "newTeamId must be a valid team ID" });
       }
 
       // Get the original service
@@ -1513,7 +1516,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         clientId: originalService.clientId,
         type: originalService.type,
         installationDate: new Date(splitDate),
-        teamId: originalService.teamId,
+        teamId: newTeamId ?? originalService.teamId,
         status: 'scheduled',
         recurrencePattern: {
           interval: newInterval,
@@ -1544,6 +1547,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           oldInterval: recurrencePattern.interval,
           newInterval,
           newServiceId: newService.id,
+          oldTeamId: originalService.teamId,
+          newTeamId: newService.teamId,
           equipmentItemsChanged: !!newEquipmentItems,
           consumableItemsChanged: !!newConsumableItems,
           equipmentCount: equipmentItems.length,
@@ -1574,14 +1579,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Override a single occurrence of a recurring service (consumables/equipment only for that date)
+  // Override a single occurrence of a recurring service for that date
   app.post('/api/services/:id/override-occurrence', isAuthenticated, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const { occurrenceDate, consumableItems, equipmentItems } = req.body;
+      const { occurrenceDate, consumableItems, equipmentItems, teamId } = req.body;
 
       if (!occurrenceDate) {
         return res.status(400).json({ message: "occurrenceDate is required" });
+      }
+      if (teamId !== undefined && (!Number.isInteger(teamId) || teamId <= 0)) {
+        return res.status(400).json({ message: "teamId must be a valid team ID" });
       }
 
       const originalService = await storage.getService(id);
@@ -1622,7 +1630,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         clientId: originalService.clientId,
         type: originalService.type,
         installationDate: new Date(occurrenceDate),
-        teamId: originalService.teamId,
+        teamId: teamId ?? originalService.teamId,
         status: 'scheduled',
         recurrencePattern: null,
         contractLengthMonths: originalService.contractLengthMonths,
@@ -1647,6 +1655,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         metadata: {
           occurrenceDate,
           overrideServiceId: overrideService.id,
+          originalTeamId: originalService.teamId,
+          overrideTeamId: overrideService.teamId,
           consumableItemsChanged: !!consumableItems,
           equipmentItemsChanged: !!equipmentItems,
         }

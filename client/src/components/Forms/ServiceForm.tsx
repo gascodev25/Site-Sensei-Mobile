@@ -196,7 +196,8 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
       newInterval, 
       newEquipmentItems, 
       newConsumableItems,
-      newServiceTag
+      newServiceTag,
+      newTeamId,
     }: { 
       serviceId: number; 
       splitDate: string; 
@@ -204,13 +205,15 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
       newEquipmentItems?: { id: number; quantity: number }[];
       newConsumableItems?: { id: number; quantity: number }[];
       newServiceTag?: string | null;
+      newTeamId?: number;
     }) => {
       return await apiRequest("POST", `/api/services/${serviceId}/split`, { 
         splitDate, 
         newInterval,
         newEquipmentItems,
         newConsumableItems,
-        newServiceTag
+        newServiceTag,
+        newTeamId,
       });
     },
     onSuccess: () => {
@@ -241,16 +244,19 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
       occurrenceDate,
       consumableItems,
       equipmentItems,
+      teamId,
     }: {
       serviceId: number;
       occurrenceDate: string;
       consumableItems?: { id: number; quantity: number }[];
       equipmentItems?: { id: number; quantity: number }[];
+      teamId?: number;
     }) => {
       return await apiRequest("POST", `/api/services/${serviceId}/override-occurrence`, {
         occurrenceDate,
         consumableItems,
         equipmentItems,
+        teamId,
       });
     },
     onSuccess: () => {
@@ -366,6 +372,7 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
             splitDate: occurrenceDate,
             newInterval: (data.recurrencePattern as any)?.interval || parentPattern?.interval || '30d',
             newServiceTag: data.serviceTag ?? undefined,
+            newTeamId: data.teamId,
             newEquipmentItems: newEquipment.length > 0 ? newEquipment : undefined,
             newConsumableItems: newConsumables.length > 0 ? newConsumables : undefined,
           },
@@ -402,6 +409,7 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
         occurrenceDate,
         consumableItems: consumablesChanged ? newConsumables : undefined,
         equipmentItems: equipmentChanged ? newEquipment : undefined,
+        teamId: data.teamId,
       });
       if (intervalChanged || tagChanged) {
         const { consumableItems: _c, equipmentItems: _e, ...structuralData } = data as any;
@@ -413,6 +421,7 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
         splitDate: occurrenceDate,
         newInterval: (newPattern?.interval || originalPattern?.interval)!,
         newServiceTag: tagChanged ? newTag : undefined,
+        newTeamId: data.teamId,
         newEquipmentItems: equipmentChanged ? newEquipment : undefined,
         newConsumableItems: consumablesChanged ? newConsumables : undefined,
       });
