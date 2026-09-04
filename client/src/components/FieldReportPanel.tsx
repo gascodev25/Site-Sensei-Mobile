@@ -26,6 +26,21 @@ interface FieldReportPanelProps {
   clientName?: string;
 }
 
+type ReportEquipmentItem = {
+  id: number;
+  name: string;
+  plannedQty: number;
+  actualQty: number;
+};
+
+type ServiceWithEquipment = {
+  equipmentItems?: {
+    id: number;
+    quantity: number;
+    equipment?: { name?: string | null } | null;
+  }[];
+};
+
 function escapeReportHtml(value: unknown): string {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -42,7 +57,14 @@ function safeReportImage(dataUrl: string | null | undefined): string | null {
     : null;
 }
 
-function printReport(report: FieldReport, clientName?: string, occurrenceDate?: string) {
+function printReport(
+  report: FieldReport,
+  clientName?: string,
+  occurrenceDate?: string,
+  fallbackEquipment: ReportEquipmentItem[] = [],
+) {
+  const recordedEquipment = (report.actualEquipment as ReportEquipmentItem[] | null) ?? [];
+  const equipment = recordedEquipment.length > 0 ? recordedEquipment : fallbackEquipment;
   const consumables = (report.actualConsumables as {
     id: number; name: string; plannedQty: number; actualQty: number;
   }[]) ?? [];
@@ -61,6 +83,28 @@ function printReport(report: FieldReport, clientName?: string, occurrenceDate?: 
     <ul style="font-size:13px;margin:0;padding-left:22px;">
       ${consumables.map(c => `<li style="padding:3px 0;">${escapeReportHtml(c.name)}</li>`).join("")}
     </ul>` : "";
+
+  const equipmentHtml = equipment.length > 0 ? `
+    <h3 style="font-size:14px;font-weight:600;color:#374151;margin:20px 0 8px;">Equipment Serviced</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead>
+        <tr>
+          <th style="text-align:left;padding:7px 10px;border-bottom:1px solid #d1d5db;color:#6b7280;">Equipment</th>
+          <th style="text-align:right;padding:7px 10px;border-bottom:1px solid #d1d5db;color:#6b7280;">Planned</th>
+          <th style="text-align:right;padding:7px 10px;border-bottom:1px solid #d1d5db;color:#6b7280;">Actual</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${equipment.map(item => {
+          const adjusted = item.actualQty !== item.plannedQty;
+          return `<tr${adjusted ? ` style="background:#fff7ed;"` : ""}>
+            <td style="padding:7px 10px;border-bottom:1px solid #e5e7eb;">${escapeReportHtml(item.name)}</td>
+            <td style="text-align:right;padding:7px 10px;border-bottom:1px solid #e5e7eb;">${escapeReportHtml(item.plannedQty)}</td>
+            <td style="text-align:right;padding:7px 10px;border-bottom:1px solid #e5e7eb;${adjusted ? "color:#c2410c;font-weight:600;" : ""}">${escapeReportHtml(item.actualQty)}</td>
+          </tr>`;
+        }).join("")}
+      </tbody>
+    </table>` : "";
 
   const teamSignature = safeReportImage(report.teamSignature);
   const clientSignature = safeReportImage(report.clientSignature);
@@ -121,6 +165,7 @@ function printReport(report: FieldReport, clientName?: string, occurrenceDate?: 
       <p style="color:#6b7280;font-size:13px;margin:4px 0 0;">${clientName ? `Client: <strong>${escapeReportHtml(clientName)}</strong> &nbsp;|&nbsp;` : ""}Date: <strong>${escapeReportHtml(formattedDate)}</strong></p>
     </div>
   </div>
+  ${equipmentHtml}
   ${consumablesHtml}
   ${sigsHtml}
   ${notesHtml}
@@ -172,6 +217,18 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
       if (!res.ok) throw new Error("Failed to fetch field report");
       return res.json() as Promise<FieldReportWithEmailDelivery>;
     },
+    retry: false,
+  });
+
+  const recordedEquipment = (report?.actualEquipment as ReportEquipmentItem[] | null) ?? [];
+  const { data: serviceWithEquipment } = useQuery<ServiceWithEquipment>({
+    queryKey: ["/api/services", serviceId, "field-report-equipment"],
+    queryFn: async () => {
+      const res = await fetch(`/api/services/${serviceId}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch service equipment");
+      return res.json() as Promise<ServiceWithEquipment>;
+    },
+    enabled: !!report && recordedEquipment.length === 0,
     retry: false,
   });
 
@@ -230,6 +287,16 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
     plannedQty: number;
     actualQty: number;
   }[]) ?? [];
+
+  const fallbackEquipment = (serviceWithEquipment?.equipmentItems ?? [])
+    .map(item => ({
+      id: item.id,
+      name: String(item.equipment?.name ?? "").trim(),
+      plannedQty: Number(item.quantity ?? 0),
+      actualQty: Number(item.quantity ?? 0),
+    }))
+    .filter(item => item.name);
+  const equipment = recordedEquipment.length > 0 ? recordedEquipment : fallbackEquipment;
 
   const photos = (report.photos as {
     dataUrl: string;
@@ -317,7 +384,7 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
           variant="outline"
           size="sm"
           className="flex items-center gap-1.5 h-7 text-xs"
-          onClick={() => printReport(report, clientName, occurrenceDate)}
+          onClick={() => printReport(report, clientName, occurrenceDate, fallbackEquipment)}
           title="Print or save report as PDF"
         >
           <Printer className="h-3.5 w-3.5" />
@@ -327,6 +394,48 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
 
       {expanded && (
         <div className="mt-3 space-y-5">
+          {equipment.length > 0 && (
+            <div>
+              <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-2 flex items-center gap-1">
+                Equipment Serviced
+                {equipment.some(item => item.actualQty !== item.plannedQty) && (
+                  <span className="text-orange-600 font-normal normal-case">(differences highlighted)</span>
+                )}
+              </h4>
+              <div className="space-y-2">
+                {equipment.map(item => {
+                  const diff = item.actualQty - item.plannedQty;
+                  const hasChange = diff !== 0;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between rounded-md px-3 py-2 text-sm border ${
+                        hasChange
+                          ? "bg-orange-50 border-orange-200 dark:bg-orange-950 dark:border-orange-800"
+                          : "bg-muted/30 border-border"
+                      }`}
+                    >
+                      <span className="font-medium">{item.name}</span>
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="text-muted-foreground">
+                          Planned: <span className="font-semibold text-foreground">{item.plannedQty}</span>
+                        </span>
+                        <span className="text-muted-foreground">
+                          Actual: <span className={`font-semibold ${hasChange ? "text-orange-700" : "text-foreground"}`}>{item.actualQty}</span>
+                        </span>
+                        {hasChange && (
+                          <Badge className="bg-orange-100 text-orange-800 border-orange-300 text-xs">
+                            {diff > 0 ? `+${diff}` : diff}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {consumables.length > 0 && (
             <div>
               <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-2 flex items-center gap-1">
