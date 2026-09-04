@@ -84,15 +84,15 @@ export default function Services() {
   });
   const { toast } = useToast();
 
-  // Get team background color
-  const getTeamBackgroundColor = (teamName?: string) => {
-    if (!teamName) return "";
-    const teamColors = {
-      "Hygiene": "bg-blue-50 border-blue-200",
-      "Deep Clean": "bg-green-50 border-green-200", 
-      "Pest Control": "bg-orange-50 border-orange-200",
+  // Match the calendar's full-tile status colours in list view.
+  const getStatusTileColor = (status: string) => {
+    const statusColors = {
+      scheduled: "!bg-amber-100 !border-amber-400 !text-amber-900",
+      completed: "!bg-green-100 !border-green-400 !text-green-900",
+      missed: "!bg-red-100 !border-red-400 !text-red-900",
+      in_progress: "!bg-blue-100 !border-blue-400 !text-blue-900",
     };
-    return teamColors[teamName as keyof typeof teamColors] || "";
+    return statusColors[status as keyof typeof statusColors] || "!bg-gray-100 !border-gray-400 !text-gray-900";
   };
 
   const { data: teams = [] } = useQuery<ServiceTeam[]>({
@@ -1043,7 +1043,7 @@ export default function Services() {
                 {expandedOccurrences.map(({ service, occurrenceDate }) => (
                   <Card
                     key={`${service.id}-${occurrenceDate.toISOString()}`}
-                    className={`hover:shadow-md transition-shadow cursor-pointer hover:ring-2 hover:ring-blue-300 dark:hover:ring-blue-700 ${getTeamBackgroundColor(service.team?.name)}`}
+                    className={`hover:shadow-md transition-shadow cursor-pointer hover:ring-2 hover:ring-blue-300 dark:hover:ring-blue-700 ${getStatusTileColor(getEffectiveStatus(service, occurrenceDate))}`}
                     data-testid={`card-service-${service.id}`}
                     onClick={() => {
                       setSelectedServiceDate(occurrenceDate);

@@ -40,7 +40,11 @@ function ServiceCard({ service, onPress }: { service: ServiceListItem; onPress: 
   const displayDate = service.occurrenceDate || service.installationDate || '';
 
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.8}>
+    <TouchableOpacity
+      style={[styles.card, isPending ? styles.cardScheduled : styles.cardCompleted]}
+      onPress={onPress}
+      activeOpacity={0.8}
+    >
       <View style={styles.cardHeader}>
         <Text style={styles.clientName}>{service.client.name}</Text>
         <View style={[styles.badge, isPending ? styles.badgePending : styles.badgeDone]}>
@@ -299,8 +303,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   card: {
-    backgroundColor: '#fff',
     borderRadius: 12,
+    borderWidth: 1,
     marginHorizontal: 16,
     marginTop: 12,
     padding: 16,
@@ -309,6 +313,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 4,
     elevation: 2,
+  },
+  cardScheduled: {
+    backgroundColor: '#fef3c7',
+    borderColor: '#fbbf24',
+  },
+  cardCompleted: {
+    backgroundColor: '#d1fae5',
+    borderColor: '#34d399',
   },
   cardHeader: {
     flexDirection: 'row',
