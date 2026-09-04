@@ -44,7 +44,7 @@ function ServiceCard({ service, onPress }: { service: ServiceListItem; onPress: 
       <View style={styles.cardHeader}>
         <Text style={styles.clientName}>{service.client.name}</Text>
         <View style={[styles.badge, isPending ? styles.badgePending : styles.badgeDone]}>
-          <Text style={styles.badgeText}>{isPending ? 'Pending' : 'Done'}</Text>
+          <Text style={styles.badgeText}>{isPending ? 'Scheduled' : 'Completed'}</Text>
         </View>
       </View>
 
