@@ -2515,6 +2515,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           plannedQty: z.coerce.number().int().min(0),
           actualQty: z.coerce.number().int().min(0),
         })).optional().default([]),
+        actualEquipment: z.array(z.object({
+          id: z.coerce.number().int().positive(),
+          name: z.string(),
+          plannedQty: z.coerce.number().int().min(0),
+          actualQty: z.coerce.number().int().min(0),
+        })).optional().default([]),
         teamMemberName: z.string().trim().max(150).optional().nullable(),
         teamSignature: z.string().optional().nullable(),
         clientSignerName: z.string().trim().max(150).optional().nullable(),
@@ -2552,7 +2558,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const actualConsumables = body.actualConsumables || [];
-      const hasAdjustments = actualConsumables.some(c => c.actualQty !== c.plannedQty);
+      const actualEquipment = body.actualEquipment || [];
+      const hasAdjustments =
+        actualConsumables.some(c => c.actualQty !== c.plannedQty) ||
+        actualEquipment.some(item => item.actualQty !== item.plannedQty);
 
       // Check if a field report already exists for this service + date
       const existing = await storage.getFieldReport(body.serviceId, body.completionDate);
@@ -2569,6 +2578,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fieldReport = await storage.updateFieldReport(existing.id, {
           teamMemberId: body.teamMemberId ?? null,
           actualConsumables,
+          actualEquipment,
           teamMemberName: body.teamMemberName?.trim() || null,
           teamSignature: body.teamSignature ?? null,
           clientSignerName: body.clientSignerName?.trim() || null,
@@ -2591,6 +2601,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           completionDate: body.completionDate,
           teamMemberId: body.teamMemberId ?? null,
           actualConsumables,
+          actualEquipment,
           teamMemberName: body.teamMemberName?.trim() || null,
           teamSignature: body.teamSignature ?? null,
           clientSignerName: body.clientSignerName?.trim() || null,
@@ -2623,6 +2634,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           completionDate: body.completionDate,
           hasAdjustments,
           consumableCount: actualConsumables.length,
+          equipmentCount: actualEquipment.length,
           photoCount: (body.photos || []).length,
         }
       });

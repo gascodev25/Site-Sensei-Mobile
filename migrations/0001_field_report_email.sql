@@ -7,6 +7,9 @@ BEGIN;
 ALTER TABLE clients
   ADD COLUMN IF NOT EXISTS email varchar(320);
 
+ALTER TABLE field_reports
+  ADD COLUMN IF NOT EXISTS actual_equipment jsonb DEFAULT '[]'::jsonb;
+
 CREATE TABLE IF NOT EXISTS field_report_email_deliveries (
   id serial PRIMARY KEY,
   service_id integer NOT NULL REFERENCES services(id),

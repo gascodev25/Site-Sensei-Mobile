@@ -31,13 +31,20 @@ type ConsumableEntry = {
   actualQty: number;
 };
 
+type EquipmentEntry = {
+  id: number;
+  name: string;
+  plannedQty: number;
+  actualQty: number;
+};
+
 type Photo = {
   dataUrl: string;
   comment: string;
   timestamp: string;
 };
 
-const STEPS = ['Consumables', 'Team Signature', 'Client Signature', 'Photos', 'Review'];
+const STEPS = ['Consumables', 'Equipment', 'Team Signature', 'Client Signature', 'Photos', 'Review'];
 
 export default function FieldCompletionScreen() {
   const navigation = useNavigation<Nav>();
@@ -54,8 +61,15 @@ export default function FieldCompletionScreen() {
     plannedQty: c.plannedQty,
     actualQty: c.plannedQty,
   }));
+  const initialEquipment: EquipmentEntry[] = service.equipment.map(item => ({
+    id: item.id,
+    name: item.name,
+    plannedQty: item.quantity,
+    actualQty: item.quantity,
+  }));
 
   const [consumables, setConsumables] = useState<ConsumableEntry[]>(initialConsumables);
+  const [equipment, setEquipment] = useState<EquipmentEntry[]>(initialEquipment);
   const [teamMemberName, setTeamMemberName] = useState('');
   const [teamSignature, setTeamSignature] = useState<string>('');
   const [clientSignerName, setClientSignerName] = useState('');
@@ -71,15 +85,25 @@ export default function FieldCompletionScreen() {
   const clientSigRef = useRef<SignatureViewRef>(null);
   const contentScrollRef = useRef<ScrollView>(null);
 
-  function updateActualQty(id: number, value: string) {
+  function updateActualConsumableQty(id: number, value: string) {
     const qty = parseInt(value) || 0;
     setConsumables(prev =>
       prev.map(c => (c.id === id ? { ...c, actualQty: Math.max(0, qty) } : c))
     );
   }
 
+  function updateActualEquipmentQty(id: number, value: string) {
+    const qty = parseInt(value) || 0;
+    setEquipment(prev =>
+      prev.map(item => (item.id === id ? { ...item, actualQty: Math.max(0, qty) } : item))
+    );
+  }
+
   function hasAdjustments() {
-    return consumables.some(c => c.actualQty !== c.plannedQty);
+    return (
+      consumables.some(c => c.actualQty !== c.plannedQty) ||
+      equipment.some(item => item.actualQty !== item.plannedQty)
+    );
   }
 
   async function addPhotoAsset(asset: ImagePicker.ImagePickerAsset) {
@@ -155,6 +179,7 @@ export default function FieldCompletionScreen() {
         serviceId: service.id,
         completionDate: cleanDate,
         actualConsumables: consumables,
+        actualEquipment: equipment,
         teamMemberName: teamMemberName.trim(),
         teamSignature: teamSignature || undefined,
         clientSignerName: clientSignerName.trim(),
@@ -186,11 +211,11 @@ export default function FieldCompletionScreen() {
   }
 
   function goNext() {
-    if (step === 1 && !teamMemberName.trim()) {
+    if (step === 2 && !teamMemberName.trim()) {
       Alert.alert('Name required', 'Enter the staff member name before continuing.');
       return;
     }
-    if (step === 2 && !clientSignerName.trim()) {
+    if (step === 3 && !clientSignerName.trim()) {
       Alert.alert('Name required', 'Enter the client representative name before continuing.');
       return;
     }
@@ -201,7 +226,10 @@ export default function FieldCompletionScreen() {
     if (step > 0) setStep(s => s - 1);
   }
 
-  const progressPct = Math.round(((step + 1) / STEPS.length) * 100);
+  // The service detail page is Step 1 in the field workflow.
+  const journeyStepNumber = step + 2;
+  const journeyStepCount = STEPS.length + 1;
+  const progressPct = Math.round((journeyStepNumber / journeyStepCount) * 100);
 
   return (
     <View style={styles.container}>
@@ -209,7 +237,7 @@ export default function FieldCompletionScreen() {
         <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
       </View>
       <View style={styles.stepIndicator}>
-        <Text style={styles.stepText}>Step {step + 1} of {STEPS.length}: {STEPS[step]}</Text>
+        <Text style={styles.stepText}>Step {journeyStepNumber} of {journeyStepCount}: {STEPS[step]}</Text>
       </View>
 
       <KeyboardAvoidingView
@@ -229,9 +257,12 @@ export default function FieldCompletionScreen() {
           scrollEnabled={signatureScrollEnabled}
         >
         {step === 0 && (
-          <ConsumablesStep consumables={consumables} onUpdate={updateActualQty} />
+          <ConsumablesStep consumables={consumables} onUpdate={updateActualConsumableQty} />
         )}
         {step === 1 && (
+          <EquipmentStep equipment={equipment} onUpdate={updateActualEquipmentQty} />
+        )}
+        {step === 2 && (
           <SignatureStep
             title="Team Member Signature"
             nameLabel="Staff member name"
@@ -249,7 +280,7 @@ export default function FieldCompletionScreen() {
             }}
           />
         )}
-        {step === 2 && (
+        {step === 3 && (
           <SignatureStep
             title="Client Signature"
             nameLabel="Client representative name"
@@ -267,7 +298,7 @@ export default function FieldCompletionScreen() {
             }}
           />
         )}
-        {step === 3 && (
+        {step === 4 && (
           <PhotoStep
             photos={photos}
             commentValue={newPhotoComment}
@@ -276,11 +307,12 @@ export default function FieldCompletionScreen() {
             onRemovePhoto={removePhoto}
           />
         )}
-        {step === 4 && (
+        {step === 5 && (
           <ReviewStep
             service={service}
             occurrenceDate={occurrenceDate}
             consumables={consumables}
+            equipment={equipment}
             hasTeamSig={!!teamSignature}
             teamMemberName={teamMemberName}
             hasClientSig={!!clientSignature}
@@ -365,6 +397,53 @@ function ConsumablesStep({
               {isDiff && (
                 <Text style={styles.diffLabel}>
                   {c.actualQty > c.plannedQty ? '+' : ''}{c.actualQty - c.plannedQty}
+                </Text>
+              )}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function EquipmentStep({
+  equipment,
+  onUpdate,
+}: {
+  equipment: EquipmentEntry[];
+  onUpdate: (id: number, val: string) => void;
+}) {
+  if (equipment.length === 0) {
+    return (
+      <View style={styles.emptyBox}>
+        <Text style={styles.emptyText}>No equipment assigned to this service.</Text>
+        <Text style={styles.emptySubText}>Tap Next to continue.</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.padded}>
+      <Text style={styles.sectionHeader}>Adjust Equipment Quantities</Text>
+      <Text style={styles.hint}>Change actual quantities serviced. Differences will be highlighted.</Text>
+      {equipment.map(item => {
+        const isDiff = item.actualQty !== item.plannedQty;
+        return (
+          <View key={item.id} style={[styles.consumableRow, isDiff && styles.consumableRowDiff]}>
+            <View style={styles.flex1}>
+              <Text style={styles.consumableName}>{item.name}</Text>
+              <Text style={styles.consumablePlanned}>Planned: {item.plannedQty}</Text>
+            </View>
+            <View style={styles.qtyInputWrapper}>
+              <TextInput
+                style={[styles.qtyInput, isDiff && styles.qtyInputDiff]}
+                value={String(item.actualQty)}
+                onChangeText={val => onUpdate(item.id, val)}
+                keyboardType="numeric"
+              />
+              {isDiff && (
+                <Text style={styles.diffLabel}>
+                  {item.actualQty > item.plannedQty ? '+' : ''}{item.actualQty - item.plannedQty}
                 </Text>
               )}
             </View>
@@ -534,6 +613,7 @@ function ReviewStep({
   service,
   occurrenceDate,
   consumables,
+  equipment,
   hasTeamSig,
   teamMemberName,
   hasClientSig,
@@ -549,6 +629,7 @@ function ReviewStep({
   service: MobileService;
   occurrenceDate: string;
   consumables: ConsumableEntry[];
+  equipment: EquipmentEntry[];
   hasTeamSig: boolean;
   teamMemberName: string;
   hasClientSig: boolean;
@@ -600,6 +681,19 @@ function ReviewStep({
             .map(c => (
               <Text key={c.id} style={styles.reviewValue}>
                 {c.name}: {c.plannedQty} → {c.actualQty}
+              </Text>
+            ))}
+        </View>
+      )}
+
+      {equipment.some(item => item.actualQty !== item.plannedQty) && (
+        <View style={styles.adjustmentsCard}>
+          <Text style={styles.adjustmentsLabel}>Equipment Adjustments</Text>
+          {equipment
+            .filter(item => item.actualQty !== item.plannedQty)
+            .map(item => (
+              <Text key={item.id} style={styles.reviewValue}>
+                {item.name}: {item.plannedQty} → {item.actualQty}
               </Text>
             ))}
         </View>

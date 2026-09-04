@@ -42,6 +42,10 @@ const fieldReport = {
   actualConsumables: [
     { id: 1, name: "Hand Soap", plannedQty: 98765, actualQty: 54321 },
   ],
+  actualEquipment: [
+    { id: 11, name: "DC Basins", plannedQty: 2, actualQty: 4 },
+    { id: 12, name: "DC Showers", plannedQty: 1, actualQty: 0 },
+  ],
   teamMemberName: "Staff <script>alert(1)</script>",
   teamSignature: "data:image/png;base64,aGVsbG8=",
   clientSignerName: "Client Signer",
@@ -84,9 +88,8 @@ test("client-facing service report lists consumable names without quantities", (
 
   assert.match(rendered.html, /Equipment serviced/);
   assert.match(rendered.html, /DC Basins/);
-  assert.match(rendered.html, /DC Showers/);
-  assert.match(rendered.html, /<td>2<\/td>/);
-  assert.match(rendered.html, /<td>1<\/td>/);
+  assert.match(rendered.html, /<td>4<\/td>/);
+  assert.doesNotMatch(rendered.html, /DC Showers/);
   assert.match(rendered.html, /Hand Soap/);
   assert.doesNotMatch(rendered.html, /98765|54321|Planned|Actual|Difference/);
   assert.doesNotMatch(rendered.html, /<script>/);
@@ -98,6 +101,19 @@ test("client-facing service report lists consumable names without quantities", (
   assert.match(mime, new RegExp(`From: ${SERVICE_REPORT_SENDER}`));
   assert.match(mime, /To: reports@example.com/);
   assert.match(mime, new RegExp(`Message-ID: <${messageId}>`));
+});
+
+test("legacy reports without equipment quantities use the service assignment", () => {
+  const rendered = renderClientServiceReport(
+    service,
+    client,
+    { ...fieldReport, actualEquipment: [] },
+  );
+
+  assert.match(rendered.html, /DC Basins/);
+  assert.match(rendered.html, /DC Showers/);
+  assert.match(rendered.html, /<td>2<\/td>/);
+  assert.match(rendered.html, /<td>1<\/td>/);
 });
 
 test("email delivery is unique per service occurrence and records missing recipients", async () => {

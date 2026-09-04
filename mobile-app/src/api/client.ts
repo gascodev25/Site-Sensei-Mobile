@@ -70,6 +70,12 @@ export type FieldReportPayload = {
     plannedQty: number;
     actualQty: number;
   }[];
+  actualEquipment: {
+    id: number;
+    name: string;
+    plannedQty: number;
+    actualQty: number;
+  }[];
   teamMemberName?: string;
   teamSignature?: string;
   clientSignerName?: string;

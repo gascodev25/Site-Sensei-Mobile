@@ -25,8 +25,11 @@ type ReportConsumable = {
 };
 
 type ReportEquipment = {
+  id?: number;
   name?: string;
   quantity?: number;
+  plannedQty?: number;
+  actualQty?: number;
   equipment?: {
     name?: string;
   };
@@ -89,7 +92,14 @@ export function renderClientServiceReport(
   client: Client,
   report: FieldReport,
 ): ClientServiceReport {
-  const equipment = (service.equipmentItems || [])
+  const reportedEquipment = (report.actualEquipment || []) as ReportEquipment[];
+  const equipmentSource = reportedEquipment.length > 0
+    ? reportedEquipment.map(item => ({
+        name: item.name,
+        quantity: item.actualQty,
+      }))
+    : (service.equipmentItems || []);
+  const equipment = equipmentSource
     .map(item => ({
       name: String(item.equipment?.name || item.name || "").trim(),
       quantity: Number(item.quantity ?? 1),

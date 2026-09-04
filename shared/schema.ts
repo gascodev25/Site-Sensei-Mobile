@@ -201,6 +201,12 @@ export const fieldReports = pgTable("field_reports", {
     plannedQty: number;
     actualQty: number;
   }[]>().default([]),
+  actualEquipment: jsonb("actual_equipment").$type<{
+    id: number;
+    name: string;
+    plannedQty: number;
+    actualQty: number;
+  }[]>().default([]),
   teamMemberName: varchar("team_member_name", { length: 150 }),
   teamSignature: text("team_signature"),   // base64 data URL
   clientSignerName: varchar("client_signer_name", { length: 150 }),
