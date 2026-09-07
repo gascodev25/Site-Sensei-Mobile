@@ -155,6 +155,10 @@ export default function Services() {
       if (!res.ok) throw new Error("Failed to fetch services");
       return res.json();
     },
+    // Preserve the list (and, importantly, the focused search input) while a
+    // new filtered page is fetched. Without placeholder data, each debounced
+    // keystroke replaces the whole page with the loading skeleton.
+    placeholderData: (previousData) => previousData,
   });
   const services = servicesResult?.services || [];
   useEffect(() => {
