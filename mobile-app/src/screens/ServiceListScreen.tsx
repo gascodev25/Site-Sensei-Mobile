@@ -133,21 +133,29 @@ export default function ServiceListScreen() {
     load(tab, true);
   }
 
-  const allListData: ServiceListItem[] = services.flatMap(service => {
-    if (service.pendingOccurrenceDates.length > 0) {
-      return service.pendingOccurrenceDates.map(date => ({ ...service, occurrenceDate: date }));
-    }
-    // Completed services: use the actual occurrence dates from the range (proper YYYY-MM-DD strings).
-    // Do NOT fall back to installationDate — it is a timestamp object and renders as "Invalid Date".
-    if (service.occurrenceDatesInRange.length > 0) {
-      return service.occurrenceDatesInRange.map(date => ({ ...service, occurrenceDate: date }));
-    }
-    // Absolute last resort: format installationDate safely
-    const iso = service.installationDate
-      ? new Date(service.installationDate).toISOString().substring(0, 10)
-      : '';
-    return [{ ...service, occurrenceDate: iso }];
-  });
+  const allListData: ServiceListItem[] = services
+    .flatMap(service => {
+      if (service.pendingOccurrenceDates.length > 0) {
+        return service.pendingOccurrenceDates.map(date => ({ ...service, occurrenceDate: date }));
+      }
+      // Completed services: use the actual occurrence dates from the range (proper YYYY-MM-DD strings).
+      // Do NOT fall back to installationDate — it is a timestamp object and renders as "Invalid Date".
+      if (service.occurrenceDatesInRange.length > 0) {
+        return service.occurrenceDatesInRange.map(date => ({ ...service, occurrenceDate: date }));
+      }
+      // Absolute last resort: format installationDate safely
+      const iso = service.installationDate
+        ? new Date(service.installationDate).toISOString().substring(0, 10)
+        : '';
+      return [{ ...service, occurrenceDate: iso }];
+    })
+    // JavaScript's stable sort preserves the existing date/API order within
+    // each group while ensuring scheduled work always precedes completed work.
+    .sort((a, b) => {
+      const aCompleted = a.pendingOccurrenceDates.length === 0;
+      const bCompleted = b.pendingOccurrenceDates.length === 0;
+      return Number(aCompleted) - Number(bCompleted);
+    });
 
   const q = searchQuery.trim().toLowerCase();
   const flatListData: ServiceListItem[] = q
