@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ACGWorks Field",
+    "name": "Site Sensei",
     "slug": "site-sensei-mobile",
     "version": "1.0.19",
     "orientation": "portrait",
@@ -27,7 +27,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow ACGWorks Field to access your camera for capturing job site photos."
+          "cameraPermission": "Allow Site Sensei to access your camera for capturing job site photos."
         }
       ],
       "expo-asset",
