@@ -13,6 +13,10 @@ ALTER TABLE users
 ALTER TABLE field_reports
   ADD COLUMN IF NOT EXISTS actual_equipment jsonb DEFAULT '[]'::jsonb;
 
+ALTER TABLE field_reports
+  ADD COLUMN IF NOT EXISTS started_at timestamp,
+  ADD COLUMN IF NOT EXISTS finished_at timestamp;
+
 CREATE TABLE IF NOT EXISTS field_report_email_deliveries (
   id serial PRIMARY KEY,
   service_id integer NOT NULL REFERENCES services(id),

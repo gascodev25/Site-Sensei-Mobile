@@ -195,6 +195,8 @@ export const fieldReports = pgTable("field_reports", {
   id: serial("id").primaryKey(),
   serviceId: integer("service_id").references(() => services.id).notNull(),
   completionDate: varchar("completion_date", { length: 20 }).notNull(), // YYYY-MM-DD
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
   teamMemberId: integer("team_member_id").references(() => teamMembers.id),
   actualConsumables: jsonb("actual_consumables").$type<{
     id: number;

@@ -136,6 +136,7 @@ export default function ServiceDetailScreen() {
           navigation.navigate('FieldCompletion', {
             service,
             occurrenceDate: occurrenceDate || new Date().toISOString().substring(0, 10),
+            startedAt: new Date().toISOString(),
           })
         }
       >

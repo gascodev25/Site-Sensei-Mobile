@@ -49,7 +49,7 @@ const STEPS = ['Consumables', 'Equipment', 'Team Signature', 'Client Signature',
 export default function FieldCompletionScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
-  const { service, occurrenceDate } = route.params;
+  const { service, occurrenceDate, startedAt } = route.params;
   const insets = useSafeAreaInsets();
 
   const [step, setStep] = useState(0);
@@ -170,6 +170,7 @@ export default function FieldCompletionScreen() {
   }
 
   async function handleSubmit() {
+    const finishedAt = new Date().toISOString();
     setIsSubmitting(true);
     try {
       const cleanDate = occurrenceDate && occurrenceDate.length >= 10
@@ -178,6 +179,8 @@ export default function FieldCompletionScreen() {
       const payload = {
         serviceId: service.id,
         completionDate: cleanDate,
+        startedAt,
+        finishedAt,
         actualConsumables: consumables,
         actualEquipment: equipment,
         teamMemberName: teamMemberName.trim(),

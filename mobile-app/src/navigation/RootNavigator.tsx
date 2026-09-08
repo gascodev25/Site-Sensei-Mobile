@@ -14,7 +14,7 @@ export type RootStackParamList = {
   Login: undefined;
   ServiceList: undefined;
   ServiceDetail: { service: MobileService; occurrenceDate?: string };
-  FieldCompletion: { service: MobileService; occurrenceDate: string };
+  FieldCompletion: { service: MobileService; occurrenceDate: string; startedAt: string };
   Success: { serviceId: number; clientName: string };
 };
 

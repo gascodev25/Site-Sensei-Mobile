@@ -63,6 +63,8 @@ export type MobileService = {
 export type FieldReportPayload = {
   serviceId: number;
   completionDate: string;
+  startedAt: string;
+  finishedAt: string;
   teamMemberId?: number;
   actualConsumables: {
     id: number;

@@ -40,6 +40,8 @@ const fieldReport = {
   id: 99,
   serviceId: 42,
   completionDate: "2026-09-02",
+  startedAt: new Date("2026-09-02T06:15:00.000Z"),
+  finishedAt: new Date("2026-09-02T07:45:00.000Z"),
   actualConsumables: [
     { id: 1, name: "Hand Soap", plannedQty: 98765, actualQty: 54321 },
   ],
@@ -92,6 +94,8 @@ test("client-facing service report lists consumable names without quantities", (
   assert.match(rendered.html, /<td>4<\/td>/);
   assert.doesNotMatch(rendered.html, /DC Showers/);
   assert.match(rendered.html, /Hand Soap/);
+  assert.match(rendered.html, /Start time:<\/strong> 08:15/);
+  assert.match(rendered.html, /Finish time:<\/strong> 09:45/);
   assert.doesNotMatch(rendered.html, /98765|54321|Planned|Actual|Difference/);
   assert.doesNotMatch(rendered.html, /<script>/);
   assert.match(rendered.html, /Staff &lt;script&gt;alert\(1\)&lt;\/script&gt;/);

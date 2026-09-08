@@ -64,6 +64,18 @@ function formatReportDate(date: string): string {
   });
 }
 
+function formatReportTime(value: Date | string | null): string | null {
+  if (!value) return null;
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleTimeString("en-ZA", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Africa/Johannesburg",
+  });
+}
+
 function parseDataUrl(dataUrl: string): { contentType: string; base64: string } | null {
   const match = dataUrl.match(/^data:(image\/(?:png|jpe?g|webp));base64,([a-z0-9+/=\s]+)$/i);
   if (!match) return null;
@@ -113,6 +125,12 @@ export function renderClientServiceReport(
     .filter(Boolean);
   const photos = (report.photos || []) as ReportPhoto[];
   const inlineImages: ReportInlineImage[] = [];
+  const startTime = formatReportTime(report.startedAt);
+  const finishTime = formatReportTime(report.finishedAt);
+  const serviceTimesHtml = [
+    startTime ? `<strong>Start time:</strong> ${escapeHtml(startTime)}` : "",
+    finishTime ? `<strong>Finish time:</strong> ${escapeHtml(finishTime)}` : "",
+  ].filter(Boolean).join("<br>");
 
   const signatureSections = [
     report.teamSignature
@@ -193,7 +211,7 @@ export function renderClientServiceReport(
   <div class="container">
     <div class="header">
       <h1>Service Completion Report</h1>
-      <p class="meta"><strong>Client:</strong> ${escapeHtml(client.name)}<br><strong>Service date:</strong> ${escapeHtml(formatReportDate(report.completionDate))}</p>
+      <p class="meta"><strong>Client:</strong> ${escapeHtml(client.name)}<br><strong>Service date:</strong> ${escapeHtml(formatReportDate(report.completionDate))}${serviceTimesHtml ? `<br>${serviceTimesHtml}` : ""}</p>
     </div>
     ${equipmentHtml}
     ${consumablesHtml}

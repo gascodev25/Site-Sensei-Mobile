@@ -2523,6 +2523,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const fieldReportBodySchema = z.object({
         serviceId: z.coerce.number().int().positive(),
         completionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "completionDate must be YYYY-MM-DD"),
+        startedAt: z.coerce.date(),
+        finishedAt: z.coerce.date(),
         teamMemberId: z.coerce.number().int().positive().optional().nullable(),
         actualConsumables: z.array(z.object({
           id: z.coerce.number().int().positive(),
@@ -2594,6 +2596,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           teamMemberId: body.teamMemberId ?? null,
           actualConsumables,
           actualEquipment,
+          startedAt: body.startedAt,
+          finishedAt: body.finishedAt,
           teamMemberName: body.teamMemberName?.trim() || null,
           teamSignature: body.teamSignature ?? null,
           clientSignerName: body.clientSignerName?.trim() || null,
@@ -2614,6 +2618,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fieldReport = await storage.createFieldReport({
           serviceId: body.serviceId,
           completionDate: body.completionDate,
+          startedAt: body.startedAt,
+          finishedAt: body.finishedAt,
           teamMemberId: body.teamMemberId ?? null,
           actualConsumables,
           actualEquipment,
