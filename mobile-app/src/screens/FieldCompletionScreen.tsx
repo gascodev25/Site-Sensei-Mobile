@@ -438,12 +438,33 @@ function EquipmentStep({
               <Text style={styles.consumablePlanned}>Planned: {item.plannedQty}</Text>
             </View>
             <View style={styles.qtyInputWrapper}>
-              <TextInput
-                style={[styles.qtyInput, isDiff && styles.qtyInputDiff]}
-                value={String(item.actualQty)}
-                onChangeText={val => onUpdate(item.id, val)}
-                keyboardType="numeric"
-              />
+              <View style={styles.qtyControls}>
+                <TouchableOpacity
+                  style={[styles.qtyButton, item.actualQty === 0 && styles.qtyButtonDisabled]}
+                  onPress={() => onUpdate(item.id, String(Math.max(0, item.actualQty - 1)))}
+                  disabled={item.actualQty === 0}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Decrease ${item.name} quantity`}
+                >
+                  <Text style={styles.qtyButtonText}>−</Text>
+                </TouchableOpacity>
+                <TextInput
+                  style={[styles.qtyInput, isDiff && styles.qtyInputDiff]}
+                  value={String(item.actualQty)}
+                  onChangeText={val => onUpdate(item.id, val)}
+                  keyboardType="numeric"
+                  selectTextOnFocus
+                  accessibilityLabel={`${item.name} actual quantity`}
+                />
+                <TouchableOpacity
+                  style={styles.qtyButton}
+                  onPress={() => onUpdate(item.id, String(item.actualQty + 1))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Increase ${item.name} quantity`}
+                >
+                  <Text style={styles.qtyButtonText}>+</Text>
+                </TouchableOpacity>
+              </View>
               {isDiff && (
                 <Text style={styles.diffLabel}>
                   {item.actualQty > item.plannedQty ? '+' : ''}{item.actualQty - item.plannedQty}
@@ -818,6 +839,17 @@ const styles = StyleSheet.create({
   consumableName: { fontWeight: '600', color: '#111827', fontSize: 14 },
   consumablePlanned: { color: '#6b7280', fontSize: 12, marginTop: 2 },
   qtyInputWrapper: { alignItems: 'flex-end' },
+  qtyControls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  qtyButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1e40af',
+  },
+  qtyButtonDisabled: { backgroundColor: '#cbd5e1' },
+  qtyButtonText: { color: '#fff', fontSize: 24, fontWeight: '700', lineHeight: 26 },
   qtyInput: {
     borderWidth: 1,
     borderColor: '#d1d5db',
