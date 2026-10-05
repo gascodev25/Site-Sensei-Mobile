@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo, useCallback, useDeferredValue } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -7,19 +7,25 @@ import ClientForm from "@/components/Forms/ClientForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Search, Edit, Trash2, Upload, Mail, MailWarning } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Plus, Search, Upload } from "lucide-react";
 import type { Client } from "@shared/schema";
 import BulkUploadDialog from "@/components/Dialogs/BulkUploadDialog";
+import ClientCard from "@/components/Clients/ClientCard";
+import { indexClients, searchClientPage } from "@/lib/clientSearch";
+
+const EMPTY_CLIENTS: Client[] = [];
 
 export default function Clients() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [view, setView] = useState({ search: "", page: 1 });
+  const deferredView = useDeferredValue(view);
+  const searchQuery = view.search;
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
   const { toast } = useToast();
 
-  const { data: clients = [], isLoading } = useQuery<Client[]>({
+  const { data: clients = EMPTY_CLIENTS, isLoading, isError, refetch } = useQuery<Client[]>({
     queryKey: ["/api/clients"],
   });
 
@@ -43,20 +49,18 @@ export default function Clients() {
     },
   });
 
-  const handleDelete = (client: Client) => {
+  const { mutate: deleteClient } = deleteClientMutation;
+  const handleDelete = useCallback((client: Client) => {
     if (confirm(`Are you sure you want to delete ${client.name}?`)) {
-      deleteClientMutation.mutate(client.id);
+      deleteClient(client.id);
     }
-  };
+  }, [deleteClient]);
 
-  const filteredClients = clients.filter(client =>
-    client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    client.addressText.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (client.city && client.city.toLowerCase().includes(searchQuery.toLowerCase())) ||
-    (client.contactPerson && client.contactPerson.toLowerCase().includes(searchQuery.toLowerCase())) ||
-    (client.phone && client.phone.toLowerCase().includes(searchQuery.toLowerCase())) ||
-    (client.email && client.email.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const searchIndex = useMemo(() => indexClients(clients), [clients]);
+  const results = useMemo(() => searchClientPage(searchIndex, deferredView.search, deferredView.page),
+    [searchIndex, deferredView]);
+  const filteredClients = results.clients;
+  const updating = view !== deferredView;
 
   if (isLoading) {
     return (
@@ -119,14 +123,22 @@ export default function Clients() {
           <Input
             placeholder="Search clients by name, address, email, or city..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => setView({ search: e.target.value, page: 1 })}
             className="pl-10"
             data-testid="input-search-clients"
           />
         </div>
 
+        <p className="text-sm text-muted-foreground mb-4" role="status" aria-live="polite">
+          {updating ? "Updating results…" : `${results.total} ${results.total === 1 ? "client" : "clients"} found`}
+        </p>
         {/* Clients Grid */}
-        {filteredClients.length === 0 ? (
+        {isError ? (
+          <Card><CardContent className="py-8">
+            <p role="alert" className="mb-4">Could not load clients.</p>
+            <Button onClick={() => refetch()}>Retry</Button>
+          </CardContent></Card>
+        ) : filteredClients.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
               <div className="text-muted-foreground text-center">
@@ -142,91 +154,38 @@ export default function Clients() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" aria-busy={updating}>
             {filteredClients.map((client: Client) => (
-              <Card key={client.id} className="hover:shadow-md transition-shadow" data-testid={`card-client-${client.id}`}>
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <CardTitle className="text-lg">{client.name}</CardTitle>
-                      <p className="text-sm text-muted-foreground">{client.addressText}</p>
-                    </div>
-                    <div className="flex space-x-1">
-                      <Dialog>
-                        <DialogTrigger asChild>
-                          <Button 
-                            variant="ghost" 
-                            size="sm"
-                            onClick={() => setEditingClient(client)}
-                            data-testid={`button-edit-${client.id}`}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent className="max-w-2xl">
-                          <DialogHeader>
-                            <DialogTitle>Edit Client</DialogTitle>
-                          </DialogHeader>
-                          {editingClient && (
-                            <ClientForm 
-                              client={editingClient}
-                              onSuccess={() => {
-                                setEditingClient(null);
-                              }}
-                              onCancel={() => setEditingClient(null)}
-                            />
-                          )}
-                        </DialogContent>
-                      </Dialog>
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={() => handleDelete(client)}
-                        disabled={deleteClientMutation.isPending}
-                        data-testid={`button-delete-${client.id}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2 text-sm">
-                    {client.contactPerson && (
-                      <div>
-                        <span className="font-medium">Contact:</span> {client.contactPerson}
-                      </div>
-                    )}
-                    {client.phone && (
-                      <div>
-                        <span className="font-medium">Phone:</span> {client.phone}
-                      </div>
-                    )}
-                    {client.email ? (
-                      <div className="flex items-center gap-1.5">
-                        <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span className="font-medium">Report email:</span> {client.email}
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                        <MailWarning className="h-3.5 w-3.5" />
-                        <span className="font-medium">Report email missing</span>
-                      </div>
-                    )}
-                    <div>
-                      <span className="font-medium">City:</span> {client.city || "Not specified"}
-                    </div>
-                    {client.postcode && (
-                      <div>
-                        <span className="font-medium">Postcode:</span> {client.postcode}
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+              <ClientCard key={client.id} client={client} onEdit={setEditingClient}
+                onDelete={handleDelete} deleting={deleteClientMutation.isPending} />
             ))}
           </div>
         )}
+
+        {!isError && results.total > 0 && (
+          <nav aria-label="Client results pages" className="flex flex-wrap items-center justify-between gap-4 mt-6">
+            <p className="text-sm text-muted-foreground">
+              Showing {results.start + 1}–{results.start + filteredClients.length} of {results.total}
+            </p>
+            <div className="flex items-center gap-3">
+              <Button variant="outline" disabled={updating || results.page === 1}
+                onClick={() => setView({ search: view.search, page: results.page - 1 })}
+                data-testid="button-clients-previous">Previous</Button>
+              <span className="text-sm">Page {results.page} of {results.totalPages}</span>
+              <Button variant="outline" disabled={updating || results.page === results.totalPages}
+                onClick={() => setView({ search: view.search, page: results.page + 1 })}
+                data-testid="button-clients-next">Next</Button>
+            </div>
+          </nav>
+        )}
+
+        <Dialog open={!!editingClient} onOpenChange={(open) => { if (!open) setEditingClient(null); }}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader><DialogTitle>Edit Client</DialogTitle></DialogHeader>
+            {editingClient && <ClientForm key={editingClient.id} client={editingClient}
+              onSuccess={() => setEditingClient(null)} onCancel={() => setEditingClient(null)} />}
+          </DialogContent>
+        </Dialog>
 
         {/* Bulk Upload Dialog */}
         <BulkUploadDialog
