@@ -40,10 +40,16 @@ export default function Inventory() {
   // Equipment queries
   const { data: equipment = [], isLoading: equipmentLoading } = useQuery<Equipment[]>({
     queryKey: ["/api/equipment"],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
 
   const { data: consumables = [], isLoading: consumablesLoading } = useQuery<Consumable[]>({
     queryKey: ["/api/consumables"],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
 
   const { data: equipmentTemplates = [] } = useQuery<any[]>({

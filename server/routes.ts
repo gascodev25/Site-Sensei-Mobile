@@ -18,6 +18,7 @@ import {
   fieldReportEmailResendSchema,
 } from "@shared/schema";
 import { generateOccurrences } from "@shared/recurrence";
+import { applyCompletionInventory, CompletionInventoryError } from "./completionInventory";
 import { z } from "zod";
 import { requireRole } from "./permissions";
 import {
@@ -1228,6 +1229,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Service not found" });
       }
 
+      const assignedStock = await storage.getServiceWithStockItems(id);
+      const usedConsumables = consumableItems ?? (assignedStock?.consumableItems || [])
+        .map((item: any) => ({ id: item.id, quantity: item.quantity ?? 1 }));
+      const servicedEquipment = equipmentItems ?? (assignedStock?.equipmentItems || [])
+        .map((item: any) => ({ id: item.id, quantity: item.quantity ?? 1 }));
+      const priorReport = await storage.getFieldReport(id, completionDate);
+      const alreadyCompleted = existingService.status === "completed" ||
+        ((existingService.completedDates as string[]) || []).includes(completionDate);
+      await applyCompletionInventory({
+        serviceId: id, completionDate,
+        consumables: usedConsumables,
+        equipment: servicedEquipment,
+        legacyConsumables: priorReport?.stockDeducted
+          ? (priorReport.actualConsumables || []).map(item => ({ id: item.id, quantity: item.actualQty }))
+          : alreadyCompleted ? (assignedStock?.consumableItems || [])
+            .map((item: any) => ({ id: item.id, quantity: item.quantity ?? 1 })) : undefined,
+      });
+
       // Initialize update data
       const updateData: any = {};
 
@@ -1299,10 +1318,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Step 5: Add equipment and consumable items if provided
-      if (equipmentItems && equipmentItems.length > 0) {
+      if (existingService.type === 'installation' && equipmentItems !== undefined) {
         updateData.equipmentItems = equipmentItems;
       }
-      if (consumableItems && consumableItems.length > 0) {
+      if (existingService.type === 'installation' && consumableItems !== undefined) {
         updateData.consumableItems = consumableItems;
       }
 
@@ -1315,7 +1334,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
 
       // Step 6: Deduct consumable stock via shared helper (same logic as field reports)
-      await coreDeductConsumableStock(id, consumableItems || []);
+      // Inventory has already been reconciled atomically for this occurrence.
 
       // Audit log
       await storage.createAuditLog({
@@ -1343,6 +1362,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           message: "Validation error", 
           errors: error.errors 
         });
+      }
+      if (error instanceof CompletionInventoryError) {
+        return res.status(409).json({ message: error.message });
       }
       console.error("Error completing service:", error);
       res.status(500).json({ message: "Failed to complete service" });
@@ -2340,76 +2362,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return await storage.updateService(existingService.id, updateData);
   }
 
-  /**
-   * Deducts consumable stock based on items used.
-   * If consumableItems is empty, falls back to the service's pre-assigned consumables.
-   * Called as Step 6 in /api/services/:id/complete and from field reports.
-   *
-   * @param serviceId       - ID of the service (used for pre-assignment fallback)
-   * @param consumableItems - Explicit quantities to deduct; falls back to pre-assigned if empty
-   */
-  async function coreDeductConsumableStock(
-    serviceId: number,
-    consumableItems: { id: number; quantity: number }[]
-  ): Promise<void> {
-    let itemsToDeduct: { id: number; quantity: number }[] = [];
-
-    if (consumableItems.length > 0) {
-      itemsToDeduct = consumableItems;
-    } else {
-      const serviceWithStock = await storage.getServiceWithStockItems(serviceId);
-      if (serviceWithStock?.consumableItems?.length > 0) {
-        itemsToDeduct = serviceWithStock.consumableItems.map((item: any) => ({
-          id: item.id,
-          quantity: item.quantity || 1,
-        }));
-      }
-    }
-
-    if (itemsToDeduct.length === 0) return;
-
-    const allConsumables = await storage.getConsumables();
-    const consumableMap = new Map(allConsumables.map(c => [c.id, c]));
-
-    for (const item of itemsToDeduct) {
-      const consumable = consumableMap.get(item.id);
-      if (consumable) {
-        const newStock = Math.max(0, (consumable.currentStock || 0) - item.quantity);
-        await storage.updateConsumable(item.id, { currentStock: newStock });
-      }
-    }
-  }
-
-  /**
-   * Reconciles consumable stock delta when a field report is updated.
-   * Only applies the difference (newActualQty - prevActualQty) to stock,
-   * preventing double-deduction on resubmission.
-   */
-  async function reconcileConsumableStockDelta(
-    actualConsumables: { id: number; actualQty: number }[],
-    previousConsumables: { id: number; actualQty: number }[]
-  ): Promise<void> {
-    if (actualConsumables.length === 0) return;
-
-    const allConsumables = await storage.getConsumables();
-    const consumableMap = new Map(allConsumables.map(c => [c.id, c]));
-    const prevMap = new Map(previousConsumables.map(c => [c.id, c.actualQty]));
-
-    for (const item of actualConsumables) {
-      if (item.actualQty < 0) continue;
-      const consumable = consumableMap.get(item.id);
-      if (!consumable) continue;
-
-      const prevQty = prevMap.get(item.id) ?? 0;
-      const delta = item.actualQty - prevQty;
-
-      if (delta !== 0) {
-        const newStock = Math.max(0, (consumable.currentStock || 0) - delta);
-        await storage.updateConsumable(item.id, { currentStock: newStock });
-      }
-    }
-  }
-
   // ── Mobile API routes ────────────────────────────────────────────────────
 
   /**
@@ -2505,9 +2457,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * Team members can only submit for services belonging to their linkedTeamId.
    *
    * Stock deduction is idempotent:
-   *   - On first submission: calls coreDeductConsumableStock (same as web completion route)
-   *     and calls coreUpdateServiceStatus (same as web completion route).
-   *   - On resubmission: calls reconcileConsumableStockDelta to apply only the difference.
+   * Uses the same transactional per-occurrence inventory receipt as web
+   * completion. Resubmissions reconcile differences without double deduction.
    *
    * Body: serviceId, completionDate, teamMemberId?, actualConsumables,
     *       teamMemberName, teamSignature, clientSignerName, clientSignature,
@@ -2583,14 +2534,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Check if a field report already exists for this service + date
       const existing = await storage.getFieldReport(body.serviceId, body.completionDate);
 
+      await applyCompletionInventory({
+        serviceId: body.serviceId,
+        completionDate: body.completionDate,
+        consumables: actualConsumables.map(item => ({ id: item.id, quantity: item.actualQty })),
+        equipment: actualEquipment.map(item => ({ id: item.id, quantity: item.actualQty })),
+        legacyConsumables: existing?.stockDeducted
+          ? (existing.actualConsumables || []).map(item => ({ id: item.id, quantity: item.actualQty }))
+          : service.status === "completed" || ((service.completedDates as string[]) || []).includes(body.completionDate)
+            ? (await storage.getServiceWithStockItems(body.serviceId))?.consumableItems?.map(
+              (item: any) => ({ id: item.id, quantity: item.quantity ?? 1 }))
+            : undefined,
+      });
+
       let fieldReport;
       if (existing) {
         // UPDATE: apply stock delta vs previous submission (idempotent, no double-deduction)
-        const prevConsumables = (existing.actualConsumables || []) as { id: number; actualQty: number }[];
-        await reconcileConsumableStockDelta(
-          actualConsumables.map(c => ({ id: c.id, actualQty: c.actualQty })),
-          prevConsumables
-        );
+        // Stock changes are committed with the per-occurrence inventory receipt.
 
         fieldReport = await storage.updateFieldReport(existing.id, {
           teamMemberId: body.teamMemberId ?? null,
@@ -2606,6 +2566,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           hasAdjustments,
           needsFollowUp: body.needsFollowUp ?? false,
           notes: body.notes ?? null,
+          stockDeducted: true,
         });
 
         // Also ensure the service status reflects this completion in case a previous
@@ -2635,10 +2596,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
 
         // Step B — deduct consumable stock via shared helper (same as Step 6 in web completion)
-        await coreDeductConsumableStock(
-          body.serviceId,
-          actualConsumables.map(c => ({ id: c.id, quantity: c.actualQty }))
-        );
+        // Stock was deducted atomically before persisting the report.
 
         // Step C — update service status via shared helper (same as Steps 2-3 in web completion)
         await coreUpdateServiceStatus(service, body.completionDate);
@@ -2671,6 +2629,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      if (error instanceof CompletionInventoryError) {
+        return res.status(409).json({ message: error.message });
       }
       console.error("Error submitting field report:", error);
       res.status(500).json({ message: "Failed to submit field report" });

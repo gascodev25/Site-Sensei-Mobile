@@ -4,6 +4,16 @@
 
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS service_completion_inventory (
+  id serial PRIMARY KEY,
+  service_id integer NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  completion_date varchar(20) NOT NULL,
+  consumables jsonb NOT NULL,
+  equipment jsonb NOT NULL,
+  updated_at timestamp DEFAULT now(),
+  UNIQUE(service_id, completion_date)
+);
+
 ALTER TABLE clients
   ADD COLUMN IF NOT EXISTS email varchar(320);
 

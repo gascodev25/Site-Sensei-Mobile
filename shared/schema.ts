@@ -414,19 +414,30 @@ export const insertFieldReportSchema = createInsertSchema(fieldReports).omit({
 });
 
 // Service Completion Schema
+export const serviceCompletionInventory = pgTable("service_completion_inventory", {
+  id: serial("id").primaryKey(),
+  serviceId: integer("service_id").references(() => services.id, { onDelete: "cascade" }).notNull(),
+  completionDate: varchar("completion_date", { length: 20 }).notNull(),
+  consumables: jsonb("consumables").$type<{ id: number; quantity: number }[]>().notNull(),
+  equipment: jsonb("equipment").$type<{ id: number; quantity: number }[]>().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, table => ({
+  occurrenceUnique: uniqueIndex("completion_inventory_occurrence_unique").on(table.serviceId, table.completionDate),
+}));
+
 export const serviceCompletionSchema = z.object({
   equipmentItems: z.array(z.object({
     id: z.coerce.number().int().positive(),
-    quantity: z.coerce.number().int().positive()
+    quantity: z.coerce.number().int().min(0)
   })).optional(),
   consumableItems: z.array(z.object({
     id: z.coerce.number().int().positive(),
-    quantity: z.coerce.number().int().positive()
+    quantity: z.coerce.number().int().min(0)
   })).optional(),
   convertToContract: z.boolean().optional(),
   serviceInterval: z.string().optional(),
   contractLengthMonths: z.coerce.number().int().positive().optional(),
-  completionDate: z.string().optional() // YYYY-MM-DD format for specific occurrence completion
+  completionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() // YYYY-MM-DD occurrence
 });
 
 export const fieldReportEmailResendSchema = z.object({

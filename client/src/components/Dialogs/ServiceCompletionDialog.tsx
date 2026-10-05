@@ -19,10 +19,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Check, Package, Wrench, Calendar } from "lucide-react";
 import type { ServiceWithDetails, Equipment, Consumable } from "@shared/schema";
 
+type CompletionService = ServiceWithDetails & {
+  equipmentItems?: { id: number; quantity: number }[];
+  consumableItems?: { id: number; quantity: number }[];
+};
+
 interface ServiceCompletionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  service: ServiceWithDetails | null;
+  service: CompletionService | null;
   onComplete: () => void;
   completionDate?: Date; // Optional specific date for completion
 }
@@ -43,6 +48,14 @@ export default function ServiceCompletionDialog({
   completionDate,
 }: ServiceCompletionDialogProps) {
   const { toast } = useToast();
+
+  // Calendar rows intentionally omit stock details. Load them explicitly so
+  // completing from Calendar cannot submit an empty planned-usage form.
+  const { data: serviceDetails, isFetching: loadingDetails, isError: detailsError } = useQuery<CompletionService>({
+    queryKey: ["/api/services", service?.id],
+    enabled: open && !!service,
+    staleTime: 0,
+  });
   
   const { data: equipment = [] } = useQuery<Equipment[]>({
     queryKey: ["/api/equipment"],
@@ -64,16 +77,17 @@ export default function ServiceCompletionDialog({
 
   // Reset form when service changes
   useEffect(() => {
-    if (service) {
+    if (service && open) {
+      const stock = serviceDetails || service;
       form.reset({
-        equipmentItems: service.equipmentItems || [],
-        consumableItems: service.consumableItems || [],
+        equipmentItems: stock.equipmentItems || [],
+        consumableItems: stock.consumableItems || [],
         convertToContract: service.type === 'installation',
         serviceInterval: "30d",
         contractLengthMonths: 12,
       });
     }
-  }, [service, form]);
+  }, [service, serviceDetails, open, form]);
 
   const completeServiceMutation = useMutation({
     mutationFn: async (data: CompletionFormData) => {
@@ -88,14 +102,9 @@ export default function ServiceCompletionDialog({
         completionDate: dateString,
       };
 
-      // Only include fields that have values to avoid validation errors
-      if (data.equipmentItems && data.equipmentItems.length > 0) {
-        requestData.equipmentItems = data.equipmentItems;
-      }
-      
-      if (data.consumableItems && data.consumableItems.length > 0) {
-        requestData.consumableItems = data.consumableItems;
-      }
+      // Empty selections explicitly mean no usage, not fallback to planned stock.
+      requestData.equipmentItems = data.equipmentItems;
+      requestData.consumableItems = data.consumableItems;
       
       if (data.convertToContract) {
         requestData.convertToContract = data.convertToContract;
@@ -114,6 +123,10 @@ export default function ServiceCompletionDialog({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/services"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/metrics"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/consumables"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/equipment"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/warehouse/equipment-inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/warehouse/consumables"] });
       toast({
         title: "Success",
         description: service?.type === 'installation' 
@@ -151,14 +164,16 @@ export default function ServiceCompletionDialog({
           <DialogDescription>
             {isInstallation 
               ? "Update the final equipment and consumable quantities used during installation."
-              : "Mark this service as completed."
+              : "Confirm the quantities serviced and consumables used for this visit."
             }
           </DialogDescription>
         </DialogHeader>
 
+        {loadingDetails && <p role="status">Loading assigned stock quantities…</p>}
+        {detailsError && <p role="alert" className="text-destructive">Could not load assigned quantities. Close and reopen this dialog to retry.</p>}
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {isInstallation && (
+            {(
               <>
                 {/* Equipment Section */}
                 <div className="space-y-4 border-t border-border pt-4">
@@ -198,7 +213,7 @@ export default function ServiceCompletionDialog({
                                     <p className="font-medium">{item.name}</p>
                                     <p className="text-sm text-muted-foreground">{item.stockCode}</p>
                                     <Badge variant="outline" className="text-xs">
-                                      Stock: {item.stockQuantity || 0}
+                                      Stock: {item.currentStock || 0}
                                     </Badge>
                                   </div>
                                   {isSelected && (
@@ -206,10 +221,10 @@ export default function ServiceCompletionDialog({
                                       <span className="text-sm">Qty:</span>
                                       <Input
                                         type="number"
-                                        min="1"
-                                        value={selectedItem?.quantity || 1}
+                                        min="0"
+                                        value={selectedItem?.quantity ?? 1}
                                         onChange={(e) => {
-                                          const newQty = parseInt(e.target.value) || 1;
+                                          const newQty = Math.max(0, parseInt(e.target.value) || 0);
                                           field.onChange(
                                             field.value?.map(eq => 
                                               eq.id === item.id ? { ...eq, quantity: newQty } : eq
@@ -267,9 +282,9 @@ export default function ServiceCompletionDialog({
                                   />
                                   <div className="flex-1">
                                     <p className="font-medium">{item.name}</p>
-                                    <p className="text-sm text-muted-foreground">R{item.unitCost}</p>
+                                    <p className="text-sm text-muted-foreground">R{item.price || "0"}</p>
                                     <Badge variant="outline" className="text-xs">
-                                      Stock: {item.stockQuantity || 0}
+                                      Stock: {item.currentStock || 0}
                                     </Badge>
                                   </div>
                                   {isSelected && (
@@ -277,10 +292,10 @@ export default function ServiceCompletionDialog({
                                       <span className="text-sm">Qty:</span>
                                       <Input
                                         type="number"
-                                        min="1"
-                                        value={selectedItem?.quantity || 1}
+                                        min="0"
+                                        value={selectedItem?.quantity ?? 1}
                                         onChange={(e) => {
-                                          const newQty = parseInt(e.target.value) || 1;
+                                          const newQty = Math.max(0, parseInt(e.target.value) || 0);
                                           field.onChange(
                                             field.value?.map(con => 
                                               con.id === item.id ? { ...con, quantity: newQty } : con
@@ -303,6 +318,7 @@ export default function ServiceCompletionDialog({
                 </div>
 
                 {/* Conversion Option */}
+                {isInstallation && (
                 <div className="space-y-4 border-t border-border pt-4">
                   <FormField
                     control={form.control}
@@ -392,6 +408,7 @@ export default function ServiceCompletionDialog({
                     </div>
                   )}
                 </div>
+                )}
               </>
             )}
 
@@ -406,7 +423,7 @@ export default function ServiceCompletionDialog({
               </Button>
               <Button
                 type="submit"
-                disabled={completeServiceMutation.isPending}
+                disabled={completeServiceMutation.isPending || loadingDetails || detailsError || !serviceDetails}
                 className="bg-green-600 hover:bg-green-700 text-white"
                 data-testid="button-confirm-complete"
               >

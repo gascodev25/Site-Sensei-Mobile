@@ -14,6 +14,7 @@ import {
   equipmentConsumables,
   fieldReports,
   fieldReportEmailDeliveries,
+  serviceCompletionInventory,
   googleCalendarEventIds,
   type User,
   type UpsertUser,
@@ -42,6 +43,7 @@ import {
 } from "@shared/schema";
 import { generateOccurrences, isOccurrenceOnDay } from "@shared/recurrence";
 import { db } from "./db";
+import { templateUsageQuantities } from "./completionInventory";
 import { eq, and, or, sql, desc, asc, ilike, lt, gte, lte, inArray, isNull, isNotNull, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -784,7 +786,7 @@ export class DatabaseStorage implements IStorage {
       await this._reconcileTemplateConsumables(
         id,
         (equipmentItems || []).map((e: any) => ({ id: e.id, quantity: e.quantity || 1 })),
-        { updateExisting: true }
+        { updateExisting: true, skipConsumableIds: new Set((consumableItems || []).map((item: any) => item.id)) }
       );
     }
 
@@ -1476,6 +1478,12 @@ export class DatabaseStorage implements IStorage {
 
     // Combine directly assigned consumables with template consumables
     const allConsumables = [...consumableAssignments];
+    const templateQuantities = templateUsageQuantities(
+      equipmentAssignments.map(item => ({
+        templateId: item.equipment.templateId, quantity: item.stockItem.quantity,
+      })),
+      templateConsumablesList.map(item => item.templateConsumable),
+    );
 
     // Add template consumables that aren't already directly assigned
     templateConsumablesList.forEach(templateItem => {
@@ -1486,7 +1494,7 @@ export class DatabaseStorage implements IStorage {
       if (!alreadyAssigned) {
         allConsumables.push({
           stockItem: {
-            quantity: templateItem.templateConsumable.recommendedQuantity || 1,
+            quantity: templateQuantities.get(templateItem.consumable.id) ?? 0,
             serviceId: id,
             consumableId: templateItem.consumable.id,
             equipmentId: null,
@@ -1548,6 +1556,35 @@ export class DatabaseStorage implements IStorage {
       .from(equipment)
       .orderBy(asc(equipment.name));
 
+    const receipts = await db.select().from(serviceCompletionInventory)
+      .orderBy(desc(serviceCompletionInventory.completionDate), desc(serviceCompletionInventory.updatedAt));
+    const latestVisits = new Map<number, typeof receipts[number]>();
+    for (const receipt of receipts) {
+      if (!latestVisits.has(receipt.serviceId)) latestVisits.set(receipt.serviceId, receipt);
+    }
+    const assignments = await db.select().from(serviceStockIssued)
+      .where(isNotNull(serviceStockIssued.equipmentId));
+    const fieldQuantities = new Map<number, number>();
+    const allocatedIds = new Set<number>();
+    for (const receipt of Array.from(latestVisits.values())) {
+      for (const item of receipt.equipment) {
+        allocatedIds.add(item.id);
+        if (assignments.some(assignment => assignment.serviceId === receipt.serviceId &&
+            assignment.equipmentId === item.id && assignment.returned)) continue;
+        fieldQuantities.set(item.id, (fieldQuantities.get(item.id) || 0) + item.quantity);
+      }
+    }
+    for (const assignment of assignments) {
+      const equipmentId = assignment.equipmentId!;
+      if (assignment.returned) continue;
+      if (latestVisits.has(assignment.serviceId)) {
+        allocatedIds.add(equipmentId);
+        continue;
+      }
+      fieldQuantities.set(equipmentId,
+        (fieldQuantities.get(equipmentId) || 0) + (assignment.quantity ?? 1));
+    }
+
     // Group by stockCode to aggregate stock levels
     const inventoryMap = new Map<string, {
       id: number;
@@ -1583,10 +1620,10 @@ export class DatabaseStorage implements IStorage {
       entry.minStockLevel += (item.minStockLevel || 0);
 
       // Count units by status
-      if (item.status === 'in_field') {
-        entry.inFieldCount++;
+      if (allocatedIds.has(item.id) || item.status === 'in_field') {
+        entry.inFieldCount += fieldQuantities.get(item.id) ?? (allocatedIds.has(item.id) ? 0 : 1);
       } else if (item.status === 'issued') {
-        entry.issuedCount++;
+        entry.issuedCount += fieldQuantities.get(item.id) ?? 1;
       }
     }
 
@@ -2503,6 +2540,7 @@ export class DatabaseStorage implements IStorage {
         stockItemId: serviceStockIssued.id,
         equipmentId: equipment.id,
         equipmentName: equipment.name,
+        templateId: equipment.templateId,
         stockCode: equipment.stockCode,
         quantity: serviceStockIssued.quantity,
       })
@@ -2521,6 +2559,32 @@ export class DatabaseStorage implements IStorage {
     for (const row of equipmentRows) {
       if (!equipmentByService.has(row.serviceId)) equipmentByService.set(row.serviceId, []);
       equipmentByService.get(row.serviceId)!.push(row);
+    }
+
+    // Old services may predate automatic template assignment. Expose their
+    // template consumables on mobile too, with per-equipment quantities.
+    const equipmentTemplateIds = Array.from(new Set(equipmentRows
+      .map(item => item.templateId).filter((id): id is number => id !== null)));
+    const mobileTemplates = equipmentTemplateIds.length
+      ? await db.select({ template: templateConsumables, consumable: consumables })
+        .from(templateConsumables)
+        .innerJoin(consumables, eq(templateConsumables.consumableId, consumables.id))
+        .where(inArray(templateConsumables.templateId, equipmentTemplateIds))
+      : [];
+    for (const svcId of serviceIds) {
+      const rows = consumablesByService.get(svcId) || [];
+      const required = templateUsageQuantities(
+        equipmentByService.get(svcId) || [], mobileTemplates.map(item => item.template),
+      );
+      for (const [consumableId, quantity] of Array.from(required.entries())) {
+        if (rows.some(item => item.consumableId === consumableId)) continue;
+        const details = mobileTemplates.find(item => item.consumable.id === consumableId)!.consumable;
+        rows.push({
+          serviceId: svcId, stockItemId: 0, consumableId,
+          consumableName: details.name, stockCode: details.stockCode, quantity,
+        });
+      }
+      consumablesByService.set(svcId, rows);
     }
 
     return filteredServices.map(({ service: svc, client, team, pendingOccurrenceDates, allOccurrenceDates }) => ({

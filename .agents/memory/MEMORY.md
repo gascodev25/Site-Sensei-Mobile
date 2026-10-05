@@ -9,3 +9,4 @@
 - [Android signature capture](android-signature-canvas.md) — SignatureCanvas inside a ScrollView must temporarily disable parent scrolling or Android may capture only the initial dot.
 - [Gmail report delivery](gmail-report-delivery.md) — Delegated primary mailboxes may need the fixed sender configured as a Gmail Send-as alias; retry lookup needs read-only Gmail scope.
 - [Database targeting](database-targeting.md) — Runtime schema changes must target the app’s existing Neon connection; the workspace’s managed database may be reachable but unused.
+- [Completion inventory scope](completion-inventory-policy.md) — Completion quantities affect inventory, not future recurring plans; avoid guessing historical stock deductions.

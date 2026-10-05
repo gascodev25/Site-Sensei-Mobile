@@ -376,26 +376,8 @@ export default function Services() {
   const handleServiceComplete = (service: ServiceWithDetails, dateOverride?: Date) => {
     // Use explicit date override, selected calendar date, or today
     const completionDate = dateOverride || selectedServiceDate || new Date();
-    
-    // Format date in local timezone to avoid timezone conversion issues
-    const year = completionDate.getFullYear();
-    const month = String(completionDate.getMonth() + 1).padStart(2, '0');
-    const day = String(completionDate.getDate()).padStart(2, '0');
-    const dateString = `${year}-${month}-${day}`;
-    
-    if (service.type === 'installation') {
-      // For installations, show completion dialog to update equipment/consumables
-      setCompletionDialog({ open: true, service, completionDate });
-    } else {
-      // For all other services (recurring and non-recurring), use the completion endpoint.
-      // The backend automatically looks up and deducts pre-assigned consumables.
-      completeServiceMutation.mutate({
-        serviceId: service.id,
-        data: { 
-          completionDate: dateString,
-        }
-      });
-    }
+    // Every service type must confirm actual usage before stock is updated.
+    setCompletionDialog({ open: true, service, completionDate });
   };
 
   const handleServiceMove = (serviceId: number, newDate: Date, draggedFromDate?: Date) => {

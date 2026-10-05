@@ -35,11 +35,17 @@ export default function Warehouse() {
     price: string | null;
   }[]>({
     queryKey: ['/api/warehouse/equipment-inventory'],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
 
   // Fetch all equipment items with client info
   const { data: equipmentItems, isLoading: isLoadingEquipmentItems } = useQuery<any[]>({
     queryKey: ['/api/equipment', { withClientInfo: true }],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
     queryFn: async () => {
       const response = await fetch('/api/equipment?withClientInfo=true');
       if (!response.ok) throw new Error('Failed to fetch equipment');
@@ -50,6 +56,9 @@ export default function Warehouse() {
   // Fetch consumables
   const { data: consumables, isLoading: isLoadingConsumables } = useQuery<any[]>({
     queryKey: ['/api/warehouse/consumables'],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
 
   // Fetch service teams for filter

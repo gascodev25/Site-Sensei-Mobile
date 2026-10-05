@@ -29,6 +29,10 @@ function createDb() {
   return drizzleWs(pool, { schema });
 }
 
+export function createInventoryPool() {
+  return new Pool({ connectionString: dbUrl, max: 3 });
+}
+
 // Keep the HTTP-compatible query type used across the existing storage layer.
 // Both Drizzle Postgres drivers expose the same query-building API; this cast
 // only prevents WebSocket result internals from leaking into application types.
