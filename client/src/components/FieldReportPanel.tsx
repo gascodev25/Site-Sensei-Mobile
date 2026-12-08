@@ -218,6 +218,8 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
       if (!res.ok) throw new Error("Failed to fetch field report");
       return res.json() as Promise<FieldReportWithEmailDelivery>;
     },
+    staleTime: 0,
+    refetchOnMount: "always",
     retry: false,
   });
 
@@ -286,7 +288,7 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
     return (
       <div className="border-t border-border pt-4 mt-4">
         <p className="text-sm text-muted-foreground">
-          No field report has been submitted for this visit.
+          No mobile field report is saved for this visit. Completing a service in the web app does not create a mobile field report.
         </p>
       </div>
     );
