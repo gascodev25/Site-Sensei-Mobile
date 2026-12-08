@@ -44,7 +44,7 @@ type Photo = {
   timestamp: string;
 };
 
-const STEPS = ['Consumables', 'Equipment', 'Team Signature', 'Client Signature', 'Photos', 'Review'];
+const STEPS = ['Consumables', 'Equipment', 'Photos', 'Team Signature', 'Client Signature', 'Review'];
 
 export default function FieldCompletionScreen() {
   const navigation = useNavigation<Nav>();
@@ -214,11 +214,11 @@ export default function FieldCompletionScreen() {
   }
 
   function goNext() {
-    if (step === 2 && !teamMemberName.trim()) {
+    if (step === 3 && !teamMemberName.trim()) {
       Alert.alert('Name required', 'Enter the staff member name before continuing.');
       return;
     }
-    if (step === 3 && !clientSignerName.trim()) {
+    if (step === 4 && !clientSignerName.trim()) {
       Alert.alert('Name required', 'Enter the client representative name before continuing.');
       return;
     }
@@ -266,6 +266,15 @@ export default function FieldCompletionScreen() {
           <EquipmentStep equipment={equipment} onUpdate={updateActualEquipmentQty} />
         )}
         {step === 2 && (
+          <PhotoStep
+            photos={photos}
+            commentValue={newPhotoComment}
+            onCommentChange={setNewPhotoComment}
+            onPickPhoto={pickPhoto}
+            onRemovePhoto={removePhoto}
+          />
+        )}
+        {step === 3 && (
           <SignatureStep
             title="Team Member Signature"
             nameLabel="Staff member name"
@@ -283,7 +292,7 @@ export default function FieldCompletionScreen() {
             }}
           />
         )}
-        {step === 3 && (
+        {step === 4 && (
           <SignatureStep
             title="Client Signature"
             nameLabel="Client representative name"
@@ -299,15 +308,6 @@ export default function FieldCompletionScreen() {
               clientSigRef.current?.clearSignature();
               setClientSignature('');
             }}
-          />
-        )}
-        {step === 4 && (
-          <PhotoStep
-            photos={photos}
-            commentValue={newPhotoComment}
-            onCommentChange={setNewPhotoComment}
-            onPickPhoto={pickPhoto}
-            onRemovePhoto={removePhoto}
           />
         )}
         {step === 5 && (
