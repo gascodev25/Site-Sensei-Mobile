@@ -556,10 +556,10 @@ export default function Reports() {
         <h1 className="text-3xl font-bold text-foreground mb-2">Reports</h1>
         <p className="text-muted-foreground mb-8">Generate and export reports for your service operations.</p>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
           {/* Invoicing Report card */}
-          <Card className="hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setInvoicingReportOpen(true)}>
-            <CardHeader className="pb-3">
+          <Card className="h-full flex flex-col hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setInvoicingReportOpen(true)}>
+            <CardHeader className="pb-3 flex-1">
               <div className="flex items-start justify-between">
                 <div className="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-950 flex items-center justify-center mb-3">
                   <Receipt className="h-5 w-5 text-blue-600" />
@@ -571,7 +571,7 @@ export default function Reports() {
                 View and export completed services by date range, team, and invoicing status. Download as PDF or CSV.
               </CardDescription>
             </CardHeader>
-            <CardContent className="pt-0">
+            <CardContent className="pt-0 mt-auto">
               <Button className="w-full gap-2" onClick={e => { e.stopPropagation(); setInvoicingReportOpen(true); }}>
                 <FileText className="h-4 w-4" />
                 Generate Report
@@ -579,8 +579,8 @@ export default function Reports() {
             </CardContent>
           </Card>
 
-          <Card className="hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setMobileReportsOpen(true)}>
-            <CardHeader className="pb-3">
+          <Card className="h-full flex flex-col hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setMobileReportsOpen(true)}>
+            <CardHeader className="pb-3 flex-1">
               <div className="flex items-start justify-between">
                 <div className="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-950 flex items-center justify-center mb-3">
                   <FileText className="h-5 w-5 text-green-600" />
@@ -592,7 +592,7 @@ export default function Reports() {
                 View reports submitted by field teams and download individual reports as PDFs for clients.
               </CardDescription>
             </CardHeader>
-            <CardContent className="pt-0">
+            <CardContent className="pt-0 mt-auto">
               <Button className="w-full gap-2" onClick={event => { event.stopPropagation(); setMobileReportsOpen(true); }}>
                 <FileText className="h-4 w-4" />
                 View Reports
@@ -601,8 +601,8 @@ export default function Reports() {
           </Card>
 
           {/* Placeholder for future reports */}
-          <Card className="border-dashed opacity-60">
-            <CardHeader className="pb-3">
+          <Card className="h-full flex flex-col border-dashed opacity-60">
+            <CardHeader className="pb-3 flex-1">
               <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center mb-3">
                 <FileText className="h-5 w-5 text-muted-foreground" />
               </div>
