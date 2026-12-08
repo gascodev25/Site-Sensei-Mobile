@@ -277,8 +277,18 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
     );
   }
 
-  if (isError || !report) {
+  if (isError) {
     return null;
+  }
+
+  if (!report) {
+    return (
+      <div className="border-t border-border pt-4 mt-4">
+        <p className="text-sm text-muted-foreground">
+          No field report has been submitted for this visit.
+        </p>
+      </div>
+    );
   }
 
   const consumables = (report.actualConsumables as {

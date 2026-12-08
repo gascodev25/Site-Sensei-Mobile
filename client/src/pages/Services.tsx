@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Search, Edit, Trash2, Calendar, Clock, User, MapPin, List, Wrench, Package, Repeat, ChevronDown, CheckCircle, AlertTriangle, ArrowRightCircle } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Calendar, Clock, User, MapPin, List, Wrench, Package, Repeat, ChevronDown, CheckCircle, AlertTriangle, ArrowRightCircle, FileText } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import type { ServiceWithDetails, ServiceTeam, Service } from "@shared/schema";
@@ -22,6 +22,7 @@ import ServiceCalendar from "@/components/ServiceCalendar";
 import RecurringServiceMoveDialog from "@/components/Dialogs/RecurringServiceMoveDialog";
 import ServiceCompletionDialog from "@/components/Dialogs/ServiceCompletionDialog";
 import FollowUpServiceDialog from "@/components/Dialogs/FollowUpServiceDialog";
+import FieldReportPanel from "@/components/FieldReportPanel";
 
 type PaginatedServicesResponse = {
   services: ServiceWithDetails[];
@@ -46,6 +47,11 @@ export default function Services() {
   const [calendarPopoverOpen, setCalendarPopoverOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceWithDetails | null>(null);
+  const [viewingReport, setViewingReport] = useState<{
+    serviceId: number;
+    clientName: string;
+    occurrenceDate: string;
+  } | null>(null);
   const [preSelectedDate, setPreSelectedDate] = useState<Date | null>(null);
   const [selectedServiceDate, setSelectedServiceDate] = useState<Date | null>(null); // Track which date was clicked
   const [listPage, setListPage] = useState(1);
@@ -1091,6 +1097,25 @@ export default function Services() {
                           })()}
                         </div>
                         <div className="flex space-x-1">
+                          {getEffectiveStatus(service, occurrenceDate) === 'completed' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setViewingReport({
+                                    serviceId: service.id,
+                                    clientName: service.client?.name || 'Unknown Client',
+                                    occurrenceDate: format(occurrenceDate, 'yyyy-MM-dd'),
+                                  });
+                                }}
+                                title="View field report"
+                                aria-label={`View report for ${service.client?.name || 'service'} on ${format(occurrenceDate, 'dd MMM yyyy')}`}
+                                data-testid={`button-view-report-${service.id}-${format(occurrenceDate, 'yyyy-MM-dd')}`}
+                              >
+                                <FileText className="h-4 w-4" />
+                              </Button>
+                            )}
                           <Button
                             variant="ghost"
                             size="sm"
@@ -1304,6 +1329,22 @@ export default function Services() {
                   setEditingService(null);
                   setTimeout(() => setEditingService(s as ServiceWithDetails), 50);
                 }}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={viewingReport !== null} onOpenChange={(open) => !open && setViewingReport(null)}>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Field Report</DialogTitle>
+            </DialogHeader>
+            {viewingReport && (
+              <FieldReportPanel
+                serviceId={viewingReport.serviceId}
+                occurrenceDate={viewingReport.occurrenceDate}
+                defaultExpanded
+                clientName={viewingReport.clientName}
               />
             )}
           </DialogContent>
