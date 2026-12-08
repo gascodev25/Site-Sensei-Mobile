@@ -149,6 +149,22 @@ export interface IStorage {
   createFieldReport(report: InsertFieldReport): Promise<FieldReport>;
   updateFieldReport(id: number, report: Partial<InsertFieldReport>): Promise<FieldReport>;
   getFieldReport(serviceId: number, completionDate: string): Promise<FieldReport | undefined>;
+  getFieldReportsPage(options: { page: number; pageSize: number; search?: string }): Promise<{
+    reports: {
+      reportId: number;
+      serviceId: number;
+      completionDate: string;
+      clientName: string;
+      serviceType: string | null;
+      teamMemberName: string | null;
+      createdAt: Date | null;
+      hasAdjustments: boolean;
+      needsFollowUp: boolean;
+    }[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }>;
   getLatestFieldReport(serviceId: number): Promise<FieldReport | undefined>;
   getFieldReportById(id: number): Promise<FieldReport | undefined>;
   getFieldReportOccurrenceFlags(serviceIds: number[]): Promise<{ serviceId: number; hasAdjustments: boolean; needsFollowUp: boolean; completionDate: string }[]>;
@@ -2197,6 +2213,55 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(fieldReports.createdAt))
       .limit(1);
     return report;
+  }
+
+  async getFieldReportsPage(options: { page: number; pageSize: number; search?: string }) {
+    const conditions = [];
+    const search = options.search?.trim();
+    if (search) {
+      const pattern = `%${search}%`;
+      conditions.push(or(
+        ilike(clients.name, pattern),
+        ilike(fieldReports.teamMemberName, pattern),
+        ilike(services.type, pattern),
+      ));
+    }
+    const whereClause = conditions.length ? and(...conditions) : undefined;
+    const [countResult, rows] = await Promise.all([
+      db.select({ count: sql<number>`count(*)` })
+        .from(fieldReports)
+        .innerJoin(services, eq(fieldReports.serviceId, services.id))
+        .innerJoin(clients, eq(services.clientId, clients.id))
+        .where(whereClause),
+      db.select({
+        reportId: fieldReports.id,
+        serviceId: fieldReports.serviceId,
+        completionDate: fieldReports.completionDate,
+        clientName: clients.name,
+        serviceType: services.type,
+        teamMemberName: fieldReports.teamMemberName,
+        createdAt: fieldReports.createdAt,
+        hasAdjustments: fieldReports.hasAdjustments,
+        needsFollowUp: fieldReports.needsFollowUp,
+      })
+        .from(fieldReports)
+        .innerJoin(services, eq(fieldReports.serviceId, services.id))
+        .innerJoin(clients, eq(services.clientId, clients.id))
+        .where(whereClause)
+        .orderBy(desc(fieldReports.completionDate), desc(fieldReports.id))
+        .limit(options.pageSize)
+        .offset((options.page - 1) * options.pageSize),
+    ]);
+    return {
+      reports: rows.map(row => ({
+        ...row,
+        hasAdjustments: row.hasAdjustments ?? false,
+        needsFollowUp: row.needsFollowUp ?? false,
+      })),
+      total: Number(countResult[0]?.count || 0),
+      page: options.page,
+      pageSize: options.pageSize,
+    };
   }
 
   async getLatestFieldReport(serviceId: number): Promise<FieldReport | undefined> {

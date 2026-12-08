@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Header from "@/components/Layout/Header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -21,6 +21,9 @@ import {
 } from "date-fns";
 import Papa from "papaparse";
 import type { Service } from "@shared/schema";
+import type { FieldReport } from "@shared/schema";
+import FieldReportPanel, { printFieldReport } from "@/components/FieldReportPanel";
+import { useToast } from "@/hooks/use-toast";
 
 type CompletedService = Service & { clientName: string; occurrenceDate?: string };
 type Team = { id: number; name: string };
@@ -371,8 +374,179 @@ function InvoicingReportModal({ open, onClose }: { open: boolean; onClose: () =>
   );
 }
 
+type MobileReportSummary = {
+  reportId: number;
+  serviceId: number;
+  completionDate: string;
+  clientName: string;
+  serviceType: string;
+  teamMemberName: string | null;
+  createdAt: string | null;
+  hasAdjustments: boolean;
+  needsFollowUp: boolean;
+};
+
+type MobileReportPage = {
+  reports: MobileReportSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+function MobileServiceReports({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [viewing, setViewing] = useState<MobileReportSummary | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const { toast } = useToast();
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
+  const { data, isLoading, isError } = useQuery<MobileReportPage>({
+    queryKey: ["/api/field-reports", page, debouncedSearch],
+    enabled: open,
+    placeholderData: previous => previous,
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: String(page), pageSize: "25" });
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+      const response = await fetch(`/api/field-reports?${params}`, { credentials: "include" });
+      if (!response.ok) throw new Error("Could not load mobile service reports");
+      return response.json();
+    },
+  });
+
+  async function downloadReport(report: MobileReportSummary) {
+    // Open the print window synchronously from the click to avoid popup blockers.
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      toast({ title: "Popup blocked", description: "Allow popups to download the report as PDF.", variant: "destructive" });
+      return;
+    }
+    setDownloadingId(report.reportId);
+    try {
+      const response = await fetch(
+        `/api/field-reports/${report.serviceId}?date=${encodeURIComponent(report.completionDate)}`,
+        { credentials: "include" },
+      );
+      if (!response.ok) throw new Error("Could not load this service report");
+      const fullReport = await response.json() as FieldReport;
+      printFieldReport(fullReport, report.clientName, report.completionDate, [], printWindow);
+    } catch (error) {
+      printWindow.close();
+      toast({
+        title: "Download failed",
+        description: error instanceof Error ? error.message : "Could not prepare the report PDF.",
+        variant: "destructive",
+      });
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  const reports = data?.reports ?? [];
+  const listEnd = Math.min(page * (data?.pageSize ?? 25), data?.total ?? 0);
+  return (
+    <>
+      <Dialog open={open} onOpenChange={value => !value && onClose()}>
+        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Mobile Service Reports</DialogTitle>
+          </DialogHeader>
+          <div className="flex items-center gap-2">
+            <Search className="h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search by client, staff member, or service type..."
+              value={search}
+              onChange={event => { setSearch(event.target.value); setPage(1); }}
+              aria-label="Search mobile service reports"
+            />
+          </div>
+          {isLoading ? (
+            <p className="py-8 text-center text-muted-foreground">Loading reports…</p>
+          ) : isError ? (
+            <p role="alert" className="py-8 text-center text-destructive">Could not load mobile service reports.</p>
+          ) : reports.length === 0 ? (
+            <p className="py-8 text-center text-muted-foreground">
+              {search ? "No reports match your search." : "No mobile service reports have been submitted yet."}
+            </p>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Completed</TableHead>
+                      <TableHead>Client</TableHead>
+                      <TableHead>Service</TableHead>
+                      <TableHead>Completed by</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {reports.map(report => (
+                      <TableRow key={report.reportId}>
+                        <TableCell className="whitespace-nowrap">{formatDateSafe(report.completionDate)}</TableCell>
+                        <TableCell className="font-medium">{report.clientName}</TableCell>
+                        <TableCell className="capitalize">{(report.serviceType || "Service").replace(/_/g, " ")}</TableCell>
+                        <TableCell>{report.teamMemberName || "—"}</TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-2">
+                            <Button variant="outline" size="sm" onClick={() => setViewing(report)}>
+                              <FileText className="mr-1 h-4 w-4" /> View
+                            </Button>
+                            <Button size="sm" onClick={() => void downloadReport(report)} disabled={downloadingId === report.reportId}>
+                              <Download className="mr-1 h-4 w-4" />
+                              {downloadingId === report.reportId ? "Preparing…" : "Download PDF"}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className="flex items-center justify-between border-t pt-4">
+                <p className="text-sm text-muted-foreground">
+                  {data?.total ? `Showing ${((page - 1) * (data?.pageSize ?? 25)) + 1}–${listEnd} of ${data?.total}` : "No reports"}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>
+                    <ChevronLeft className="h-4 w-4" /> Previous
+                  </Button>
+                  <span className="text-sm">Page {page} of {data?.totalPages ?? 1}</span>
+                  <Button variant="outline" size="sm" disabled={page >= (data?.totalPages ?? 1)} onClick={() => setPage(value => value + 1)}>
+                    Next <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={viewing !== null} onOpenChange={value => !value && setViewing(null)}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Service Report</DialogTitle></DialogHeader>
+          {viewing && (
+            <FieldReportPanel
+              serviceId={viewing.serviceId}
+              occurrenceDate={viewing.completionDate}
+              defaultExpanded
+              clientName={viewing.clientName}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 export default function Reports() {
   const [invoicingReportOpen, setInvoicingReportOpen] = useState(false);
+  const [mobileReportsOpen, setMobileReportsOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-background">
@@ -405,6 +579,27 @@ export default function Reports() {
             </CardContent>
           </Card>
 
+          <Card className="hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setMobileReportsOpen(true)}>
+            <CardHeader className="pb-3">
+              <div className="flex items-start justify-between">
+                <div className="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-950 flex items-center justify-center mb-3">
+                  <FileText className="h-5 w-5 text-green-600" />
+                </div>
+                <FileText className="h-4 w-4 text-muted-foreground group-hover:text-green-600 transition-colors" />
+              </div>
+              <CardTitle className="text-lg">Mobile Service Reports</CardTitle>
+              <CardDescription>
+                View reports submitted by field teams and download individual reports as PDFs for clients.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <Button className="w-full gap-2" onClick={event => { event.stopPropagation(); setMobileReportsOpen(true); }}>
+                <FileText className="h-4 w-4" />
+                View Reports
+              </Button>
+            </CardContent>
+          </Card>
+
           {/* Placeholder for future reports */}
           <Card className="border-dashed opacity-60">
             <CardHeader className="pb-3">
@@ -419,6 +614,7 @@ export default function Reports() {
       </div>
 
       <InvoicingReportModal open={invoicingReportOpen} onClose={() => setInvoicingReportOpen(false)} />
+      <MobileServiceReports open={mobileReportsOpen} onClose={() => setMobileReportsOpen(false)} />
     </div>
   );
 }

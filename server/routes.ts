@@ -2449,6 +2449,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/field-reports', isAuthenticated, async (req, res) => {
+    try {
+      const user = await getUserWithRoles(req);
+      const roles = user?.roles || '';
+      if (!roles.includes('superuser') && !roles.includes('manager')) {
+        return res.status(403).json({ message: "Insufficient permissions" });
+      }
+      const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+      const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(req.query.pageSize || '25'), 10) || 25));
+      const result = await storage.getFieldReportsPage({
+        page,
+        pageSize,
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+      });
+      res.json({ ...result, totalPages: Math.max(1, Math.ceil(result.total / result.pageSize)) });
+    } catch (error) {
+      console.error("Error listing mobile field reports:", error);
+      res.status(500).json({ message: "Failed to list field reports" });
+    }
+  });
+
   /**
    * POST /api/field-reports
    * Creates or updates a field report for a service occurrence.

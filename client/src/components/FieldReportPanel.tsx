@@ -57,11 +57,12 @@ function safeReportImage(dataUrl: string | null | undefined): string | null {
     : null;
 }
 
-function printReport(
+export function printFieldReport(
   report: FieldReport,
   clientName?: string,
   occurrenceDate?: string,
   fallbackEquipment: ReportEquipmentItem[] = [],
+  targetWindow?: Window | null,
 ) {
   const recordedEquipment = (report.actualEquipment as ReportEquipmentItem[] | null) ?? [];
   const equipment = recordedEquipment.length > 0 ? recordedEquipment : fallbackEquipment;
@@ -177,7 +178,7 @@ function printReport(
 </body>
 </html>`;
 
-  const win = window.open("", "_blank");
+  const win = targetWindow ?? window.open("", "_blank");
   if (win) {
     win.document.write(html);
     win.document.close();
@@ -394,7 +395,7 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
           variant="outline"
           size="sm"
           className="flex items-center gap-1.5 h-7 text-xs"
-          onClick={() => printReport(report, clientName, occurrenceDate, fallbackEquipment)}
+          onClick={() => printFieldReport(report, clientName, occurrenceDate, fallbackEquipment)}
           title="Print or save report as PDF"
         >
           <Printer className="h-3.5 w-3.5" />
