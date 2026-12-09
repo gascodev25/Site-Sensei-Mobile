@@ -379,6 +379,7 @@ type MobileReportSummary = {
   serviceId: number;
   completionDate: string;
   clientName: string;
+  clientAddress: string;
   serviceType: string;
   teamMemberName: string | null;
   createdAt: string | null;
@@ -433,7 +434,7 @@ function MobileServiceReports({ open, onClose }: { open: boolean; onClose: () =>
       );
       if (!response.ok) throw new Error("Could not load this service report");
       const fullReport = await response.json() as FieldReport;
-      printFieldReport(fullReport, report.clientName, report.completionDate, [], printWindow);
+      printFieldReport(fullReport, report.clientName, report.completionDate, [], printWindow, report.clientAddress);
     } catch (error) {
       printWindow.close();
       toast({
@@ -536,6 +537,7 @@ function MobileServiceReports({ open, onClose }: { open: boolean; onClose: () =>
               occurrenceDate={viewing.completionDate}
               defaultExpanded
               clientName={viewing.clientName}
+              clientAddress={viewing.clientAddress}
             />
           )}
         </DialogContent>

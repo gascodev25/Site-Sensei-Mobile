@@ -24,6 +24,7 @@ interface FieldReportPanelProps {
   occurrenceDate?: string;
   defaultExpanded?: boolean;
   clientName?: string;
+  clientAddress?: string;
 }
 
 type ReportEquipmentItem = {
@@ -63,6 +64,7 @@ export function printFieldReport(
   occurrenceDate?: string,
   fallbackEquipment: ReportEquipmentItem[] = [],
   targetWindow?: Window | null,
+  clientAddress?: string,
 ) {
   const recordedEquipment = (report.actualEquipment as ReportEquipmentItem[] | null) ?? [];
   const equipment = recordedEquipment.length > 0 ? recordedEquipment : fallbackEquipment;
@@ -75,6 +77,8 @@ export function printFieldReport(
   }[]) ?? [];
 
   const reportDate = occurrenceDate ?? report.completionDate;
+  const companyAddress = "699 Rubenstein Drive, Moreleta Park, 0181, Pretoria";
+  const logoUrl = `${window.location.origin}/acg-works-logo.png`;
   const formattedDate = reportDate
     ? new Date(reportDate + "T00:00:00").toLocaleDateString("en-ZA", { day: "2-digit", month: "long", year: "numeric" })
     : "—";
@@ -160,11 +164,21 @@ export function printFieldReport(
   </style>
 </head>
 <body>
-  <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #1e40af;padding-bottom:12px;margin-bottom:16px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:2px solid #1e40af;padding-bottom:14px;margin-bottom:16px;">
     <div>
-      <h1 style="font-size:20px;font-weight:700;color:#1e40af;margin:0;">Service Completion Report</h1>
-      <p style="color:#6b7280;font-size:13px;margin:4px 0 0;">${clientName ? `Client: <strong>${escapeReportHtml(clientName)}</strong> &nbsp;|&nbsp;` : ""}Date: <strong>${escapeReportHtml(formattedDate)}</strong></p>
+      <h1 style="font-size:21px;font-weight:700;color:#1e40af;margin:0;">ACG Works</h1>
+      <p style="color:#4b5563;font-size:12px;margin:4px 0 0;">${escapeReportHtml(companyAddress)}</p>
     </div>
+    <img src="${escapeReportHtml(logoUrl)}" alt="ACG Works logo" style="width:160px;max-height:76px;object-fit:contain;" />
+  </div>
+  <div style="margin-bottom:18px;">
+    <h2 style="font-size:19px;font-weight:700;color:#1e40af;margin:0 0 6px;">Service Completion Report</h2>
+    <p style="color:#4b5563;font-size:13px;margin:0;">
+      ${clientName ? `Client: <strong>${escapeReportHtml(clientName)}</strong>` : ""}
+      ${clientAddress ? `${clientName ? "<br />" : ""}Address: <strong>${escapeReportHtml(clientAddress)}</strong>` : ""}
+      ${(clientName || clientAddress) ? "<br />" : ""}
+      Date: <strong>${escapeReportHtml(formattedDate)}</strong>
+    </p>
   </div>
   ${equipmentHtml}
   ${consumablesHtml}
@@ -197,7 +211,7 @@ type FieldReportWithEmailDelivery = FieldReport & {
   } | null;
 };
 
-export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExpanded = false, clientName }: FieldReportPanelProps) {
+export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExpanded = false, clientName, clientAddress }: FieldReportPanelProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [expandedPhotos, setExpandedPhotos] = useState(false);
   const [resendDialogOpen, setResendDialogOpen] = useState(false);
@@ -397,7 +411,7 @@ export default function FieldReportPanel({ serviceId, occurrenceDate, defaultExp
           variant="outline"
           size="sm"
           className="flex items-center gap-1.5 h-7 text-xs"
-          onClick={() => printFieldReport(report, clientName, occurrenceDate, fallbackEquipment)}
+          onClick={() => printFieldReport(report, clientName, occurrenceDate, fallbackEquipment, undefined, clientAddress)}
           title="Print or save report as PDF"
         >
           <Printer className="h-3.5 w-3.5" />

@@ -155,6 +155,7 @@ export interface IStorage {
       serviceId: number;
       completionDate: string;
       clientName: string;
+      clientAddress: string;
       serviceType: string | null;
       teamMemberName: string | null;
       createdAt: Date | null;
@@ -2238,6 +2239,7 @@ export class DatabaseStorage implements IStorage {
         serviceId: fieldReports.serviceId,
         completionDate: fieldReports.completionDate,
         clientName: clients.name,
+        clientAddress: clients.addressText,
         serviceType: services.type,
         teamMemberName: fieldReports.teamMemberName,
         createdAt: fieldReports.createdAt,

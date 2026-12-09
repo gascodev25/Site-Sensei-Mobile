@@ -67,6 +67,7 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
   const { data: clients = [] } = useQuery<Client[]>({
     queryKey: ["/api/clients"],
   });
+  const reportClient = clients.find(client => client.id === service?.clientId);
 
   const { data: teams = [] } = useQuery<ServiceTeam[]>({
     queryKey: ["/api/service-teams"],
@@ -1178,6 +1179,8 @@ export default function ServiceForm({ service, initialDate, onSuccess, onCancel,
       <FieldReportPanel
         serviceId={service.id}
         occurrenceDate={initialDate ? `${initialDate.getFullYear()}-${String(initialDate.getMonth() + 1).padStart(2, '0')}-${String(initialDate.getDate()).padStart(2, '0')}` : undefined}
+        clientName={reportClient?.name}
+        clientAddress={reportClient?.addressText}
       />
     )}
 
