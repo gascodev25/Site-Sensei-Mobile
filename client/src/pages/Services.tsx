@@ -1078,7 +1078,7 @@ export default function Services() {
                           </div>
                           <div className="flex items-center text-sm text-muted-foreground mb-1">
                             <MapPin className="h-3 w-3 mr-1" />
-                            <span>{service.client?.city || 'Location not specified'}</span>
+                            <span>{service.client?.addressText || service.client?.city || 'Location not specified'}</span>
                           </div>
                           <div className="flex items-center text-sm text-muted-foreground">
                             <Calendar className="h-3 w-3 mr-1" />
