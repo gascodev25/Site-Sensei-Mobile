@@ -15,12 +15,53 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, Search, Edit, Trash2, Package, AlertTriangle, MapPin, Calendar, Barcode, QrCode, Upload } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Package, AlertTriangle, MapPin, Calendar, Barcode, QrCode, Upload, X } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import type { Equipment, Consumable, Client, InsertEquipment, InsertConsumable } from "@shared/schema";
 import { z } from "zod";
 import BulkUploadDialog from "@/components/Dialogs/BulkUploadDialog";
+
+function SelectedConsumablesPanel({
+  items,
+  onRemove,
+  testIdPrefix,
+}: {
+  items: Consumable[];
+  onRemove: (id: number) => void;
+  testIdPrefix: string;
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="rounded-lg border border-green-200 bg-green-50 p-3 space-y-2">
+      <p className="text-xs font-semibold text-green-700 uppercase tracking-wide">
+        Selected ({items.length})
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        {items.map(item => (
+          <div key={item.id} className="flex items-center space-x-2 bg-white rounded-md px-3 py-2 border border-green-100">
+            <div className="flex-1 min-w-0">
+              <p className="font-medium text-sm truncate">{item.name}</p>
+              <p className="text-xs text-muted-foreground truncate">{item.stockCode}</p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 shrink-0"
+              onClick={() => onRemove(item.id)}
+              aria-label={`Remove ${item.name}`}
+              data-testid={`${testIdPrefix}-${item.id}`}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function Inventory() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -965,6 +1006,11 @@ export default function Inventory() {
                           render={({ field }) => (
                             <FormItem>
                               <FormLabel>Required Consumables</FormLabel>
+                              <SelectedConsumablesPanel
+                                items={consumables.filter(item => field.value?.includes(item.id))}
+                                onRemove={id => field.onChange((field.value || []).filter(itemId => itemId !== id))}
+                                testIdPrefix="remove-equipment-consumable"
+                              />
                               <div className="border rounded-lg p-4 max-h-48 overflow-y-auto">
                                 {consumables.length === 0 ? (
                                   <p className="text-muted-foreground text-sm">No consumables available</p>
@@ -1553,6 +1599,11 @@ export default function Inventory() {
                                     render={({ field }) => (
                                       <FormItem>
                                         <FormLabel>Required Consumables</FormLabel>
+                                          <SelectedConsumablesPanel
+                                            items={consumables.filter(item => field.value?.includes(item.id))}
+                                            onRemove={id => field.onChange((field.value || []).filter(itemId => itemId !== id))}
+                                            testIdPrefix="remove-edit-equipment-consumable"
+                                          />
                                         <div className="border rounded-lg p-4 max-h-48 overflow-y-auto">
                                           {consumables.length === 0 ? (
                                             <p className="text-muted-foreground text-sm">No consumables available</p>
