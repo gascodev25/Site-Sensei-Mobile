@@ -1080,18 +1080,18 @@ export default function Services() {
                             <MapPin className="h-3 w-3 mr-1" />
                             <span>{service.client?.addressText || service.client?.city || 'Location not specified'}</span>
                           </div>
-                          <div className="flex items-center text-sm text-muted-foreground">
-                            <Calendar className="h-3 w-3 mr-1" />
-                            <span className="font-medium text-foreground/70 mr-1">Scheduled:</span>
-                            <span>{format(occurrenceDate, 'dd MMM yyyy')}</span>
+                          <div className="grid grid-cols-[12px_96px_minmax(0,1fr)] items-center gap-x-1 text-sm text-muted-foreground">
+                            <Calendar className="h-3 w-3" />
+                            <span className="font-medium text-foreground/70 whitespace-nowrap">Scheduled:</span>
+                            <span className="whitespace-nowrap">{format(occurrenceDate, 'dd MMM yyyy')}</span>
                           </div>
                           {getEffectiveStatus(service, occurrenceDate) === 'completed' && (() => {
                             const completedOn = getOccurrenceCompletedDate(service, occurrenceDate);
                             return completedOn ? (
-                              <div className="flex items-center text-sm text-green-600 mt-0.5">
-                                <CheckCircle className="h-3 w-3 mr-1" />
-                                <span className="font-medium mr-1">Completed:</span>
-                                <span>{completedOn.toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                              <div className="grid grid-cols-[12px_96px_minmax(0,1fr)] items-center gap-x-1 text-sm text-green-600 mt-0.5">
+                                <CheckCircle className="h-3 w-3" />
+                                <span className="font-medium whitespace-nowrap">Completed:</span>
+                                <span className="whitespace-nowrap">{completedOn.toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
                               </div>
                             ) : null;
                           })()}
