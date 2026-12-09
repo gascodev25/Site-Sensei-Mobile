@@ -16,6 +16,7 @@ The system is built as a full-stack web application using modern technologies in
 - App dir: `/opt/sitesensei/`, env vars at `/opt/sitesensei/.env`
 - nginx reverse proxy → port 3000, Let's Encrypt SSL (auto-renews)
 - To redeploy after code changes: `bash scripts/deploy-itex.sh`
+- **Deployment authorization:** Do not deploy to ITEX unless the user explicitly instructs you to deploy. A request to change something shown on the live site is not deployment authorization. Keep making workspace changes until the user says to publish; the user intends to batch multiple updates and deploy once afterward.
 
 **Replit Preview (Development)**
 - URL: Replit dev domain (port 5000)
