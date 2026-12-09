@@ -11,6 +11,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/RootNavigator';
+import { getServiceTypeLabel } from '../utils/serviceType';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'ServiceDetail'>;
 type Route = RouteProp<RootStackParamList, 'ServiceDetail'>;
@@ -52,7 +53,7 @@ export default function ServiceDetailScreen() {
     }
   }
 
-  const serviceTypeName = service.type === 'service_contract' ? 'Service Contract' : 'Installation';
+  const serviceTypeName = getServiceTypeLabel(service.type);
   const intervalLabel = service.recurrencePattern?.interval
     ? `Every ${service.recurrencePattern.interval}`
     : 'Once-off';

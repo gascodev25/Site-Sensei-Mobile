@@ -15,6 +15,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth } from '../navigation/AuthContext';
 import { getMobileServices, type MobileService } from '../api/client';
 import type { RootStackParamList } from '../navigation/RootNavigator';
+import { getServiceTypeLabel } from '../utils/serviceType';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'ServiceList'>;
 type TabRange = 'today' | 'week' | 'month';
@@ -53,7 +54,7 @@ function ServiceCard({ service, onPress }: { service: ServiceListItem; onPress: 
       </View>
 
       <Text style={styles.serviceType}>
-        {service.type === 'service_contract' ? 'Service Contract' : 'Installation'}
+        {getServiceTypeLabel(service.type)}
       </Text>
 
       {displayDate ? <Text style={styles.dateText}>{formatDate(displayDate)}</Text> : null}
