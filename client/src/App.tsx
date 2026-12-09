@@ -17,6 +17,8 @@ import Warehouse from "@/pages/Warehouse";
 import Users from "@/pages/Users";
 import Invoicing from "@/pages/Invoicing";
 import Settings from "@/pages/Settings";
+import HelpCenter from "@/components/HelpCenter";
+import Header from "@/components/Layout/Header";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -41,6 +43,14 @@ function Router() {
           <Route path="/users" component={Users} />
           <Route path="/invoicing" component={Invoicing} />
           <Route path="/settings" component={Settings} />
+          <Route path="/help">
+            <div className="min-h-screen bg-background">
+              <Header />
+              <main className="container mx-auto max-w-5xl px-6 py-8">
+                <HelpCenter />
+              </main>
+            </div>
+          </Route>
         </>
       )}
       <Route component={NotFound} />

@@ -124,6 +124,13 @@ This populates the calendar with all existing scheduled services.
 
 Preferred communication style: Simple, everyday language.
 
+## Tutorial and Help Content
+
+- The searchable user manual and FAQ live in `client/src/content/helpContent.ts` and are displayed through `client/src/components/HelpCenter.tsx`.
+- When a feature changes its menus, permissions, fields, or workflow, update the relevant help topics in the same change. Cover both website and field mobile behavior when affected.
+- Keep the end-to-end operating workflow, role restrictions, service recurrence behavior, warehouse/forecast distinctions, and field-report steps accurate. Do not document behavior that is not present in the app.
+- Verify that new navigation items and routes are reflected in the manual, and that the help search can find important workflow terms.
+
 ## System Architecture
 
 **Frontend Architecture**

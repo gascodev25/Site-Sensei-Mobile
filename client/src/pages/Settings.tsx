@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import HelpCenter from "@/components/HelpCenter";
 import {
   Table,
   TableBody,
@@ -114,6 +115,12 @@ export default function Settings() {
       <main className="container mx-auto px-6 py-8">
         <div className="max-w-3xl">
           <h1 className="text-2xl font-bold mb-6">System Settings</h1>
+
+          <Card className="mb-6">
+            <CardContent className="pt-6">
+              <HelpCenter />
+            </CardContent>
+          </Card>
 
           <Card className="border-red-200">
             <CardHeader>

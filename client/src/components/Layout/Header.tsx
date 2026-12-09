@@ -1,7 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
-import { Bell } from "lucide-react";
+import { Bell, BookOpen } from "lucide-react";
 
 export default function Header() {
   const { user } = useAuth();
@@ -20,6 +20,7 @@ export default function Header() {
     { label: "Warehouse", href: "/warehouse", active: location === "/warehouse" },
     { label: "Reports", href: "/reports", active: location === "/reports" },
     { label: "Invoicing", href: "/invoicing", active: location === "/invoicing" },
+    { label: "Tutorial & Help", href: "/help", active: location === "/help" },
   ];
 
   // Add Users link only for superuser and manager
@@ -60,6 +61,16 @@ export default function Header() {
                 </Link>
               ))}
             </nav>
+            <Link href="/help">
+              <a
+                className="inline-flex items-center gap-2 text-sm text-white/80 hover:text-white md:hidden"
+                aria-label="Tutorial and Help"
+                data-testid="link-mobile-help"
+              >
+                <BookOpen className="h-5 w-5" aria-hidden="true" />
+                <span className="sr-only">Tutorial &amp; Help</span>
+              </a>
+            </Link>
           </div>
           
           <div className="flex items-center space-x-4">
